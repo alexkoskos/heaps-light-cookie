@@ -15,6 +15,7 @@ The **Objects** panel on the right lists the scene objects: toggle visibility, s
 
 Controls:
 - Sliders on the left.
+- Click a panel header to collapse or expand it. `A-` / `A+` change the UI size. A panel taller than the screen scrolls with the mouse wheel.
 - `C`: cookie on/off.
 - `W`: white clay.
 - `H`: hide UI.

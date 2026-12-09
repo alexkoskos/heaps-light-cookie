@@ -5124,6 +5124,8 @@ hxd_App.prototype = {
 };
 var Main = function() {
 	this.previewTextures = [];
+	this.collapsed = new haxe_ds_StringMap();
+	this.uiZoom = 1.25;
 	this.primCache = new haxe_ds_ObjectMap();
 	this.flashTime = 0.;
 	this.shotFrames = 30;
@@ -5570,7 +5572,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 				root.playAnimation(lib.loadAnimation());
 			} catch( _g ) {
 				var e = haxe_Exception.caught(_g).unwrap();
-				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 269, className : "Main", methodName : "instantiate"});
+				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 270, className : "Main", methodName : "instantiate"});
 			}
 		}
 		return root;
@@ -5699,7 +5701,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 			} catch( _g4 ) {
 				var e = haxe_Exception.caught(_g4).unwrap();
 				report.push(f.name + ": FAILED " + Std.string(e));
-				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 343, className : "Main", methodName : "importFiles"});
+				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 344, className : "Main", methodName : "importFiles"});
 			}
 		}
 		if(last != null) {
@@ -5850,16 +5852,23 @@ Main.prototype = $extend(hxd_App.prototype,{
 	,buildUI: function() {
 		var _gthis = this;
 		var font = hxd_res_DefaultFont.get();
-		this.ui = new h2d_Flow(this.s2d);
-		this.ui.set_layout(h2d_FlowLayout.Vertical);
-		this.ui.set_verticalSpacing(4);
-		this.ui.set_padding(10);
-		this.ui.set_backgroundTile(h2d_Tile.fromColor(0,1,1,0.55));
+		this.s2d.ctx.defaultSmooth = true;
+		this.uiZoom = this.autoZoom();
+		this.ui = this.makePanel("light","Light & cookie",function(header) {
+			_gthis.addButton("A-",function() {
+				_gthis.setZoom(_gthis.uiZoom - 0.25);
+			},header,3162192);
+			_gthis.addButton("A+",function() {
+				_gthis.setZoom(_gthis.uiZoom + 0.25);
+			},header,3162192);
+		});
+		this.leftRoot = this.ui.parent;
 		this.modeText = new h2d_Text(font,this.ui);
+		this.modeText.set_maxWidth(330);
 		this.updateModeText();
 		var help = new h2d_Text(font,this.ui);
 		help.set_textColor(12303291);
-		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\n[H] hide UI  [Space] pause  [I] import FBX  [Del] delete selected\nmouse: orbit / pan / zoom");
+		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\r\n[H] hide UI  [Space] pause  [I] import FBX  [Del] delete\r\nmouse: orbit / pan / zoom");
 		this.addButton("Reload textures [R]",$bind(this,this.reloadTextures));
 		this.addSlider("Time scale",function() {
 			return _gthis.sun.timeScale;
@@ -5957,41 +5966,169 @@ Main.prototype = $extend(hxd_App.prototype,{
 		},function(v) {
 			_gthis.renderer.tonemap.shader.set_exposure(v);
 		},-3,3);
+		this.texBody = this.makePanel("tex","Cookie textures");
+		this.texRoot = this.texBody.parent;
+		this.objBody = this.makePanel("obj","Objects");
+		this.objRoot = this.objBody.parent;
+		var value = this.objRoot.getObjectByName("title");
+		this.objTitle = ((value) instanceof h2d_Text) ? value : null;
 		this.buildPreviews();
 		this.buildObjectPanel();
 	}
+	,pixelRatio: function() {
+		if(hxd_Window.getInstance().useScreenPixels) {
+			return window.devicePixelRatio;
+		} else {
+			return 1;
+		}
+	}
+	,get_uiScale: function() {
+		return this.uiZoom * this.pixelRatio();
+	}
+	,autoZoom: function() {
+		var h = this.s2d.height / this.pixelRatio();
+		var f = h / 760;
+		var min = 1;
+		var max = 1.75;
+		if(max == null) {
+			max = 1.;
+		}
+		if(min == null) {
+			min = 0.;
+		}
+		var z = Math.round((f < min ? min : f > max ? max : f) * 4) / 4;
+		return z;
+	}
+	,setZoom: function(z) {
+		var min = 0.75;
+		var max = 3;
+		if(max == null) {
+			max = 1.;
+		}
+		if(min == null) {
+			min = 0.;
+		}
+		this.uiZoom = z < min ? min : z > max ? max : z;
+		this.onResize();
+	}
+	,makePanel: function(key,title,headerExtra) {
+		var _gthis = this;
+		var font = hxd_res_DefaultFont.get();
+		var root = new h2d_Flow(this.s2d);
+		root.set_layout(h2d_FlowLayout.Vertical);
+		root.set_verticalSpacing(6);
+		root.set_padding(8);
+		root.set_backgroundTile(h2d_Tile.fromColor(0,1,1,0.6));
+		root.set_enableInteractive(true);
+		var header = new h2d_Flow(root);
+		header.name = "header";
+		header.set_horizontalSpacing(6);
+		header.set_verticalAlign(h2d_FlowAlign.Middle);
+		header.set_enableInteractive(true);
+		header.interactive.set_cursor(hxd_Cursor.Button);
+		var box = new h2d_Flow(header);
+		box.set_padding(3);
+		box.set_paddingLeft(box.set_paddingRight(7));
+		box.set_backgroundTile(h2d_Tile.fromColor(6969888));
+		var sign = new h2d_Text(font,box);
+		sign.name = "sign";
+		var t = new h2d_Text(font,header);
+		t.name = "title";
+		t.set_text(title);
+		t.set_textColor(16769152);
+		if(headerExtra != null) {
+			headerExtra(header);
+		}
+		var body = new h2d_Flow(root);
+		body.set_layout(h2d_FlowLayout.Vertical);
+		body.set_verticalSpacing(4);
+		body.set_overflow(h2d_FlowOverflow.Scroll);
+		body.set_paddingBottom(4);
+		body.set_enableInteractive(true);
+		var refresh = function() {
+			var c = _gthis.collapsed.h[key] == true;
+			body.set_visible(!c);
+			sign.set_text(c ? "+" : "-");
+		};
+		refresh();
+		header.interactive.onClick = function(_) {
+			_gthis.collapsed.h[key] = _gthis.collapsed.h[key] != true;
+			refresh();
+			_gthis.onResize();
+		};
+		return body;
+	}
+	,rebuildCollapsed: function() {
+		var b = this.ui;
+		var root = b.parent;
+		var key = root == this.leftRoot ? "light" : root == this.texRoot ? "tex" : "obj";
+		var c = this.collapsed.h[key] == true;
+		b.set_visible(!c);
+		var value = (js_Boot.__cast(root.getObjectByName("header") , h2d_Flow)).getObjectByName("sign");
+		var sign = ((value) instanceof h2d_Text) ? value : null;
+		if(sign != null) {
+			sign.set_text(c ? "+" : "-");
+		}
+		var b = this.texBody;
+		var root = b.parent;
+		var key = root == this.leftRoot ? "light" : root == this.texRoot ? "tex" : "obj";
+		var c = this.collapsed.h[key] == true;
+		b.set_visible(!c);
+		var value = (js_Boot.__cast(root.getObjectByName("header") , h2d_Flow)).getObjectByName("sign");
+		var sign = ((value) instanceof h2d_Text) ? value : null;
+		if(sign != null) {
+			sign.set_text(c ? "+" : "-");
+		}
+		var b = this.objBody;
+		var root = b.parent;
+		var key = root == this.leftRoot ? "light" : root == this.texRoot ? "tex" : "obj";
+		var c = this.collapsed.h[key] == true;
+		b.set_visible(!c);
+		var value = (js_Boot.__cast(root.getObjectByName("header") , h2d_Flow)).getObjectByName("sign");
+		var sign = ((value) instanceof h2d_Text) ? value : null;
+		if(sign != null) {
+			sign.set_text(c ? "+" : "-");
+		}
+		this.onResize();
+	}
 	,setUIVisible: function(v) {
-		this.ui.set_visible(this.previews.set_visible(v));
-		if(this.objPanel != null) {
-			this.objPanel.set_visible(v);
+		var p = this.leftRoot;
+		if(p != null) {
+			p.set_visible(v);
+		}
+		var p = this.texRoot;
+		if(p != null) {
+			p.set_visible(v);
+		}
+		var p = this.objRoot;
+		if(p != null) {
+			p.set_visible(v);
 		}
 	}
 	,buildObjectPanel: function() {
 		var _gthis = this;
+		if(this.objBody == null) {
+			return;
+		}
 		var font = hxd_res_DefaultFont.get();
-		var visible = this.objPanel == null || this.objPanel.visible;
 		if(this.objPanel != null) {
 			var _this = this.objPanel;
 			if(_this != null && _this.parent != null) {
 				_this.parent.removeChild(_this);
 			}
 		}
-		this.objPanel = new h2d_Flow(this.s2d);
-		this.objPanel.set_visible(visible);
+		this.objPanel = new h2d_Flow(this.objBody);
 		this.objPanel.set_layout(h2d_FlowLayout.Vertical);
 		this.objPanel.set_verticalSpacing(4);
-		this.objPanel.set_padding(8);
-		this.objPanel.set_minWidth(280);
-		this.objPanel.set_backgroundTile(h2d_Tile.fromColor(0,1,1,0.55));
-		this.objPanel.set_enableInteractive(true);
-		new h2d_Text(font,this.objPanel).set_text("Objects (" + this.objects.length + ")");
+		this.objPanel.set_minWidth(300);
+		this.objTitle.set_text("Objects (" + this.objects.length + ")");
 		var row = new h2d_Flow(this.objPanel);
 		row.set_horizontalSpacing(6);
-		this.addButton("Import FBX...",$bind(this,this.browseImport),row);
+		this.addButton("Import FBX... [I]",$bind(this,this.browseImport),row);
 		this.addButton("Texture for selected...",$bind(this,this.browseTexture),row);
 		var hint = new h2d_Text(font,this.objPanel);
 		hint.set_textColor(10066329);
-		hint.set_text("Pick .fbx together with its textures,\nor drop them onto the page.");
+		hint.set_text("Pick .fbx together with its textures,\r\nor drop them onto the page.");
 		var _g = 0;
 		var _g1 = this.objects;
 		while(_g < _g1.length) {
@@ -6020,7 +6157,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 					_gthis.buildObjectPanel();
 				};
 			})(sel,so),r,sel[0] ? 6969888 : 2633784);
-			nb.set_minWidth(200);
+			nb.set_minWidth(210);
 			this.addButton("x",(function(so) {
 				return function() {
 					_gthis.removeObject(so[0]);
@@ -6033,7 +6170,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 			var textured = Lambda.count(so1.mats,function(e) {
 				return e.tex != null;
 			});
-			t.set_text("Selected: " + so1.name + "\n" + so1.mats.length + " material(s), " + textured + " textured");
+			t.set_text("Selected: " + so1.name + "\r\n" + so1.mats.length + " material(s), " + textured + " textured");
 			t.set_textColor(16769152);
 			this.addSlider("Size (m)",function() {
 				return so1.size;
@@ -6069,8 +6206,10 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.onResize();
 	}
 	,buildPreviews: function() {
+		if(this.texBody == null) {
+			return;
+		}
 		var font = hxd_res_DefaultFont.get();
-		var visible = this.previews == null || this.previews.visible;
 		if(this.previews != null) {
 			var _this = this.previews;
 			if(_this != null && _this.parent != null) {
@@ -6085,11 +6224,8 @@ Main.prototype = $extend(hxd_App.prototype,{
 			t.dispose();
 		}
 		this.previewTextures = [];
-		this.previews = new h2d_Flow(this.s2d);
-		this.previews.set_visible(visible);
+		this.previews = new h2d_Flow(this.texBody);
 		this.previews.set_horizontalSpacing(6);
-		this.previews.set_padding(6);
-		this.previews.set_backgroundTile(h2d_Tile.fromColor(0,1,1,0.55));
 		var names = ["tex1 (A)","tex2 (B)","tex3 (-C)"];
 		var _g = 0;
 		var _g1 = Main.COOKIE_FILES.length;
@@ -6225,27 +6361,34 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.modeText.set_text("cookie = smoothstep(lo, hi, saturate(tex1*mul1 * tex2*mul2 - tex3*mul3))" + (extra.length > 0 ? "   [" + extra.join(", ") + "]" : ""));
 	}
 	,onResize: function() {
-		if(this.previews != null) {
-			this.previews.reflow();
-			var _this = this.previews;
-			var v = this.s2d.width - this.previews.get_outerWidth() - 10;
-			_this.posChanged = true;
-			_this.x = v;
-			var _this = this.previews;
-			_this.posChanged = true;
-			_this.y = 10;
+		if(this.leftRoot == null) {
+			return;
 		}
-		if(this.objPanel != null) {
-			this.objPanel.reflow();
-			var _this = this.objPanel;
-			var v = this.s2d.width - this.objPanel.get_outerWidth() - 10;
-			_this.posChanged = true;
-			_this.x = v;
-			var _this = this.objPanel;
-			var v = this.previews != null ? this.previews.y + this.previews.get_outerHeight() + 10 : 10;
-			_this.posChanged = true;
-			_this.y = v;
-		}
+		var sc = this.get_uiScale();
+		var W = this.s2d.width;
+		var H = this.s2d.height;
+		var m = 10;
+		var place = function(root,body,x,y,right) {
+			root.posChanged = true;
+			root.scaleX = sc;
+			root.posChanged = true;
+			root.scaleY = sc;
+			root.reflow();
+			var header = root.getObjectByName("header");
+			var avail = (H - m - y) / sc - root.paddingTop - root.paddingBottom - root.verticalSpacing - header.get_outerHeight();
+			body.set_maxHeight(Math.max(40,avail) | 0);
+			root.reflow();
+			var w = root.get_outerWidth() * sc;
+			var v = Math.max(0,right ? W - w - m : x);
+			root.posChanged = true;
+			root.x = v;
+			root.posChanged = true;
+			root.y = y;
+			return y + root.get_outerHeight() * sc + m;
+		};
+		place(this.leftRoot,this.ui,m,m,false);
+		var y = place(this.texRoot,this.texBody,0,m,true);
+		place(this.objRoot,this.objBody,0,Math.min(y,H - 80 * sc),true);
 	}
 	,update: function(dt) {
 		if(!this.paused) {
@@ -6274,7 +6417,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 		} else if(hxd_Key.isPressed(82)) {
 			this.reloadTextures();
 		} else if(hxd_Key.isPressed(72)) {
-			this.setUIVisible(!this.ui.visible);
+			this.setUIVisible(!this.leftRoot.visible);
 		} else if(hxd_Key.isPressed(73)) {
 			this.browseImport();
 		} else if(hxd_Key.isPressed(46) && this.selected != null) {
