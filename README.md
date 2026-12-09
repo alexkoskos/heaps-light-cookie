@@ -15,6 +15,7 @@ The **Objects** panel on the right lists the scene objects: toggle visibility, s
 
 Controls:
 - Sliders on the left.
+- **Save settings...** / **Load settings...** (or drop a `.json` onto the page): all cookie, sun, sky and exposure parameters in a text JSON file.
 - Click a cookie texture preview (or drop an image on it) to replace that layer; `default` restores it.
 - Click a panel header to collapse or expand it. `A-` / `A+` change the UI size. A panel taller than the screen scrolls with the mouse wheel.
 - `C`: cookie on/off.

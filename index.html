@@ -5127,6 +5127,7 @@ var Main = function() {
 	this.previewTextures = [];
 	this.collapsed = new haxe_ds_StringMap();
 	this.uiZoom = 1.25;
+	this.uiRefresh = [];
 	this.primCache = new haxe_ds_ObjectMap();
 	this.flashTime = 0.;
 	this.cookieUser = [null,null,null];
@@ -5166,6 +5167,14 @@ Main.mipTexture = function(pix) {
 	t.set_mipMap(h3d_mat_MipMap.Linear);
 	pix.dispose();
 	return t;
+};
+Main.num = function(v) {
+	var s = "" + Math.round(v * 1e5) / 1e5;
+	if(s.indexOf("e") >= 0) {
+		return "0";
+	} else {
+		return s;
+	}
 };
 Main.__super__ = hxd_App;
 Main.prototype = $extend(hxd_App.prototype,{
@@ -5604,7 +5613,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 				root.playAnimation(lib.loadAnimation());
 			} catch( _g ) {
 				var e = haxe_Exception.caught(_g).unwrap();
-				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 308, className : "Main", methodName : "instantiate"});
+				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 310, className : "Main", methodName : "instantiate"});
 			}
 		}
 		return root;
@@ -5733,7 +5742,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 			} catch( _g4 ) {
 				var e = haxe_Exception.caught(_g4).unwrap();
 				report.push(f.name + ": FAILED " + Std.string(e));
-				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 382, className : "Main", methodName : "importFiles"});
+				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 384, className : "Main", methodName : "importFiles"});
 			}
 		}
 		if(last != null) {
@@ -5801,6 +5810,15 @@ Main.prototype = $extend(hxd_App.prototype,{
 		if(all.length == 0) {
 			return;
 		}
+		if(all.length == 1 && Main.SETTINGS_EXTS.indexOf(ModelImporter.ext(all[0].file)) >= 0) {
+			var f = all[0];
+			f.getBytes(function(b) {
+				if(b != null) {
+					_gthis.loadSettings(ModelImporter.baseName(f.file),b.toString());
+				}
+			});
+			return;
+		}
 		if(all.length == 1 && ModelImporter.IMAGE_EXTS.indexOf(ModelImporter.ext(all[0].file)) >= 0 && this.texRoot != null && this.texRoot.visible && this.texBody.visible) {
 			var _g = 0;
 			var _g1 = this.previewSlots.length;
@@ -5826,14 +5844,14 @@ Main.prototype = $extend(hxd_App.prototype,{
 				var p_x = x1;
 				var p_y = y1;
 				if(p_x >= _this.xMin && p_x < _this.xMax && p_y >= _this.yMin && p_y < _this.yMax) {
-					var f = [all[0]];
-					f[0].getBytes((function(f,i) {
+					var f1 = [all[0]];
+					f1[0].getBytes((function(f,i) {
 						return function(b) {
 							if(b != null) {
 								_gthis.setCookieTexture(i[0],{ name : ModelImporter.baseName(f[0].file), bytes : b, path : null});
 							}
 						};
-					})(f,i));
+					})(f1,i));
 					return;
 				}
 			}
@@ -5842,9 +5860,9 @@ Main.prototype = $extend(hxd_App.prototype,{
 		var left = all.length;
 		var _g = 0;
 		while(_g < all.length) {
-			var f1 = [all[_g]];
+			var f2 = [all[_g]];
 			++_g;
-			f1[0].getBytes((function(f) {
+			f2[0].getBytes((function(f) {
 				return function(b) {
 					if(b != null) {
 						out.push({ name : ModelImporter.baseName(f[0].file), bytes : b, path : null});
@@ -5853,7 +5871,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 						_gthis.importFiles(out);
 					}
 				};
-			})(f1));
+			})(f2));
 		}
 	}
 	,browse: function(title,exts,onFiles) {
@@ -5918,6 +5936,288 @@ Main.prototype = $extend(hxd_App.prototype,{
 		}
 		this.browse("Image",ModelImporter.IMAGE_EXTS,$bind(this,this.applyTextures));
 	}
+	,settingsParams: function() {
+		var _gthis = this;
+		var c = this.sun.cookie;
+		return [{ key : "timeScale", get : function() {
+			return _gthis.sun.timeScale;
+		}, set : function(v) {
+			_gthis.sun.timeScale = v;
+		}},{ key : "swayA", get : function() {
+			return c.swayA__;
+		}, set : function(v) {
+			c.swayA__ = v;
+		}},{ key : "swayB", get : function() {
+			return c.swayB__;
+		}, set : function(v) {
+			c.swayB__ = v;
+		}},{ key : "swayC", get : function() {
+			return c.swayC__;
+		}, set : function(v) {
+			c.swayC__ = v;
+		}},{ key : "sizeA", get : function() {
+			return 1 / c.tilingA__;
+		}, set : function(v) {
+			c.tilingA__ = 1 / v;
+		}},{ key : "sizeB", get : function() {
+			return 1 / c.tilingB__;
+		}, set : function(v) {
+			c.tilingB__ = 1 / v;
+		}},{ key : "sizeC", get : function() {
+			return 1 / c.tilingC__;
+		}, set : function(v) {
+			c.tilingC__ = 1 / v;
+		}},{ key : "scrollAx", get : function() {
+			return c.scrollA__.x;
+		}, set : function(v) {
+			c.scrollA__.x = v;
+		}},{ key : "scrollAy", get : function() {
+			return c.scrollA__.y;
+		}, set : function(v) {
+			c.scrollA__.y = v;
+		}},{ key : "scrollBx", get : function() {
+			return c.scrollB__.x;
+		}, set : function(v) {
+			c.scrollB__.x = v;
+		}},{ key : "scrollBy", get : function() {
+			return c.scrollB__.y;
+		}, set : function(v) {
+			c.scrollB__.y = v;
+		}},{ key : "scrollCx", get : function() {
+			return c.scrollC__.x;
+		}, set : function(v) {
+			c.scrollC__.x = v;
+		}},{ key : "scrollCy", get : function() {
+			return c.scrollC__.y;
+		}, set : function(v) {
+			c.scrollC__.y = v;
+		}},{ key : "mathSpeed", get : function() {
+			return c.mathSpeed__;
+		}, set : function(v) {
+			c.mathSpeed__ = v;
+		}},{ key : "shadowFloor", get : function() {
+			return c.shadowFloor__;
+		}, set : function(v) {
+			c.shadowFloor__ = v;
+		}},{ key : "strength", get : function() {
+			return c.cookieStrength__;
+		}, set : function(v) {
+			c.cookieStrength__ = v;
+		}},{ key : "mul1", get : function() {
+			return c.mul1__;
+		}, set : function(v) {
+			c.mul1__ = v;
+		}},{ key : "mul2", get : function() {
+			return c.mul2__;
+		}, set : function(v) {
+			c.mul2__ = v;
+		}},{ key : "mul3", get : function() {
+			return c.mul3__;
+		}, set : function(v) {
+			c.mul3__ = v;
+		}},{ key : "smoothLo", get : function() {
+			return c.smoothLo__;
+		}, set : function(v) {
+			c.smoothLo__ = v;
+		}},{ key : "smoothHi", get : function() {
+			return c.smoothHi__;
+		}, set : function(v) {
+			c.smoothHi__ = v;
+		}},{ key : "sunPower", get : function() {
+			return _gthis.sun.power;
+		}, set : function(v) {
+			_gthis.sun.power = v;
+		}},{ key : "skyPower", get : function() {
+			return _gthis.skyPower;
+		}, set : function(v) {
+			_gthis.skyPower = v;
+			_gthis.renderer.env.power = v;
+		}},{ key : "exposure", get : function() {
+			return _gthis.renderer.tonemap.shader.exposure;
+		}, set : function(v) {
+			_gthis.renderer.tonemap.shader.set_exposure(v);
+		}}];
+	}
+	,settingsText: function() {
+		var lines = [];
+		lines.push("  \"format\": \"heaps-light-cookie settings 1\"");
+		lines.push("  \"cookieEnabled\": " + Std.string(this.sun.cookie.COOKIE__));
+		var _g = 0;
+		var _g1 = this.settingsParams();
+		while(_g < _g1.length) {
+			var p = _g1[_g];
+			++_g;
+			lines.push("  \"" + p.key + "\": " + Main.num(p.get()));
+		}
+		var col = function(v) {
+			return "[" + [Main.num(v.x),Main.num(v.y),Main.num(v.z)].join(", ") + "]";
+		};
+		lines.push("  \"sunColor\": " + col(this.sun.get_color()));
+		lines.push("  \"skyColor\": " + col(this.skyColor));
+		var tex = [];
+		var u = this.cookieUser[0];
+		tex.push(u == null ? "null" : JSON.stringify(u.path != null ? { name : u.name, path : u.path} : { name : u.name}));
+		var u = this.cookieUser[1];
+		tex.push(u == null ? "null" : JSON.stringify(u.path != null ? { name : u.name, path : u.path} : { name : u.name}));
+		var u = this.cookieUser[2];
+		tex.push(u == null ? "null" : JSON.stringify(u.path != null ? { name : u.name, path : u.path} : { name : u.name}));
+		lines.push("  \"textures\": [" + tex.join(", ") + "]");
+		return "{\n" + lines.join(",\n") + "\n}\n";
+	}
+	,saveSettings: function() {
+		var _gthis = this;
+		var text = this.settingsText();
+		var name = "cookie_settings.json";
+		var blob = new Blob([text],{ type : "application/json"});
+		var w = window;
+		var download = function() {
+			var url = URL.createObjectURL(blob);
+			var a = window.document.createElement("a");
+			a.href = url;
+			a.download = name;
+			window.document.body.appendChild(a);
+			a.click();
+			a.remove();
+			haxe_Timer.delay(function() {
+				URL.revokeObjectURL(url);
+			},1000);
+			_gthis.flash("settings downloaded: " + name);
+		};
+		if(w.showSaveFilePicker != null) {
+			var p = w.showSaveFilePicker({ suggestedName : name, types : [{ description : "Settings (json)", accept : { "application/json" : [".json"]}}]});
+			p.then(function(h) {
+				return h.createWritable().then(function(wr) {
+					return wr.write(blob).then(function(_) {
+						return wr.close();
+					});
+				}).then(function(_) {
+					_gthis.flash("settings saved: " + h.name);
+				});
+			}).catch(function(e) {
+				if(e == null || e.name != "AbortError") {
+					download();
+				}
+			});
+		} else {
+			download();
+		}
+	}
+	,loadSettingsDialog: function() {
+		var _gthis = this;
+		this.browse("Settings",Main.SETTINGS_EXTS,function(files) {
+			if(files.length > 0) {
+				_gthis.loadSettings(files[0].name,files[0].bytes.toString());
+			}
+		});
+	}
+	,loadSettings: function(name,text) {
+		var d;
+		try {
+			d = JSON.parse(text);
+		} catch( _g ) {
+			var e = haxe_Exception.caught(_g).unwrap();
+			this.flash("can't read " + name + ": " + Std.string(e));
+			return;
+		}
+		if(d == null || !Reflect.isObject(d)) {
+			this.flash(name + ": not a settings file");
+			return;
+		}
+		var n = 0;
+		var _g = 0;
+		var _g1 = this.settingsParams();
+		while(_g < _g1.length) {
+			var p = _g1[_g];
+			++_g;
+			var v = d[p.key];
+			if(typeof(v) == "number" || typeof(v) == "number" && ((v | 0) === v)) {
+				var f = v;
+				if(isFinite(f) && !(StringTools.startsWith(p.key,"size") && f <= 0)) {
+					p.set(f);
+					n += 1;
+				}
+			}
+		}
+		if(typeof(d["cookieEnabled"]) == "boolean") {
+			var _this = this.sun.cookie;
+			_this.constModified = true;
+			_this.COOKIE__ = d["cookieEnabled"];
+		}
+		var col = function(key,out) {
+			var value = d[key];
+			var a = ((value) instanceof Array) ? value : null;
+			if(a == null || a.length < 3) {
+				return false;
+			}
+			var _this = out;
+			var x = a[0];
+			var y = a[1];
+			var z = a[2];
+			if(z == null) {
+				z = 0.;
+			}
+			if(y == null) {
+				y = 0.;
+			}
+			if(x == null) {
+				x = 0.;
+			}
+			_this.x = x;
+			_this.y = y;
+			_this.z = z;
+			n += 1;
+			return true;
+		};
+		col("sunColor",this.sun.get_color());
+		if(col("skyColor",this.skyColor)) {
+			this.skyDirty = true;
+		}
+		var missing = [];
+		var value = d["textures"];
+		var tex = ((value) instanceof Array) ? value : null;
+		if(tex != null) {
+			var changed = false;
+			var _g = 0;
+			var _g1 = Math.min(3,tex.length) | 0;
+			while(_g < _g1) {
+				var i = _g++;
+				var t = tex[i];
+				if(t == null) {
+					if(this.cookieUser[i] != null) {
+						this.cookieUser[i] = null;
+						changed = true;
+					}
+					continue;
+				}
+				var tname = t.name;
+				var tpath = t.path;
+				var cur = this.cookieUser[i];
+				if(cur != null && cur.name == tname) {
+					continue;
+				}
+				missing.push("tex" + (i + 1) + " = " + tname);
+			}
+			if(changed) {
+				try {
+					var t = this.loadCookieTextures();
+					this.sun.setTextures(t.a,t.b,t.c);
+				} catch( _g ) {
+					var e = haxe_Exception.caught(_g).unwrap();
+					missing.push("textures: " + Std.string(e));
+				}
+				this.buildPreviews();
+			}
+		}
+		var _g = 0;
+		var _g1 = this.uiRefresh;
+		while(_g < _g1.length) {
+			var r = _g1[_g];
+			++_g;
+			r();
+		}
+		this.updateModeText();
+		this.flash("settings loaded from " + ModelImporter.baseName(name) + " (" + n + " values)" + (missing.length > 0 ? "; pick again: " + missing.join(", ") : ""));
+	}
 	,buildUI: function() {
 		var _gthis = this;
 		var font = hxd_res_DefaultFont.get();
@@ -5938,7 +6238,11 @@ Main.prototype = $extend(hxd_App.prototype,{
 		var help = new h2d_Text(font,this.ui);
 		help.set_textColor(12303291);
 		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\r\n[H] hide UI  [Space] pause  [I] import FBX  [Del] delete\r\nmouse: orbit / pan / zoom");
-		this.addButton("Reload textures [R]",$bind(this,this.reloadTextures));
+		var row = new h2d_Flow(this.ui);
+		row.set_horizontalSpacing(6);
+		this.addButton("Reload textures [R]",$bind(this,this.reloadTextures),row);
+		this.addButton("Save settings...",$bind(this,this.saveSettings),row);
+		this.addButton("Load settings...",$bind(this,this.loadSettingsDialog),row);
 		this.addSlider("Time scale",function() {
 			return _gthis.sun.timeScale;
 		},function(v) {
@@ -6415,33 +6719,36 @@ Main.prototype = $extend(hxd_App.prototype,{
 			_this.w = w;
 		};
 		refresh();
-		var s = new h2d_Slider(44,10,f);
-		s.set_minValue(0);
-		s.set_maxValue(1);
-		s.set_value(col.x);
-		s.onChange = function() {
-			col.x = s.value;
-			refresh();
-			onChange();
-		};
-		var s1 = new h2d_Slider(44,10,f);
-		s1.set_minValue(0);
-		s1.set_maxValue(1);
-		s1.set_value(col.y);
-		s1.onChange = function() {
-			col.y = s1.value;
-			refresh();
-			onChange();
-		};
-		var s2 = new h2d_Slider(44,10,f);
-		s2.set_minValue(0);
-		s2.set_maxValue(1);
-		s2.set_value(col.z);
-		s2.onChange = function() {
-			col.z = s2.value;
-			refresh();
-			onChange();
-		};
+		var _g = 0;
+		while(_g < 3) {
+			var i = [_g++];
+			var s = [new h2d_Slider(44,10,f)];
+			s[0].set_minValue(0);
+			s[0].set_maxValue(1);
+			s[0].set_value(i[0] == 0 ? col.x : i[0] == 1 ? col.y : col.z);
+			s[0].onChange = (function(s,i) {
+				return function() {
+					switch(i[0]) {
+					case 0:
+						col.x = s[0].value;
+						break;
+					case 1:
+						col.y = s[0].value;
+						break;
+					default:
+						col.z = s[0].value;
+					}
+					refresh();
+					onChange();
+				};
+			})(s,i);
+			this.uiRefresh.push((function(s,i) {
+				return function() {
+					s[0].set_value(i[0] == 0 ? col.x : i[0] == 1 ? col.y : col.z);
+					refresh();
+				};
+			})(s,i));
+		}
 	}
 	,addSlider: function(label,get,set,min,max,parent) {
 		var font = hxd_res_DefaultFont.get();
@@ -6462,6 +6769,12 @@ Main.prototype = $extend(hxd_App.prototype,{
 			set(s.value);
 			v.set_text("" + hxd_Math.fmt(s.value));
 		};
+		if(parent == null) {
+			this.uiRefresh.push(function() {
+				s.set_value(get());
+				v.set_text("" + hxd_Math.fmt(get()));
+			});
+		}
 	}
 	,updateModeText: function() {
 		var extra = [];
@@ -6783,6 +7096,21 @@ Reflect.compare = function(a,b) {
 		return 1;
 	} else {
 		return -1;
+	}
+};
+Reflect.isObject = function(v) {
+	if(v == null) {
+		return false;
+	}
+	var t = typeof(v);
+	if(!(t == "string" || t == "object" && v.__enum__ == null)) {
+		if(t == "function") {
+			return (v.__name__ || v.__ename__) != null;
+		} else {
+			return false;
+		}
+	} else {
+		return true;
 	}
 };
 Reflect.isEnumValue = function(v) {
@@ -154593,6 +154921,7 @@ CookieSunShader.SRC = "HXSMD0Nvb2tpZVN1blNoYWRlci4BEXBickxpZ2h0RGlyZWN0aW9uBQsEA
 CookieSunShader._MODULE = "CookieSunShader";
 Main.COOKIE_FILES = ["tex1.png","tex2.png","tex3.png"];
 Main.SCENE_SIZE = 60.;
+Main.SETTINGS_EXTS = ["json","txt"];
 ModelImporter.IMAGE_EXTS = ["png","jpg","jpeg","tga"];
 Xml.Element = 0;
 Xml.PCData = 1;
