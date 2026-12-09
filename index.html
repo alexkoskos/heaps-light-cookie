@@ -5123,11 +5123,13 @@ hxd_App.prototype = {
 	,__class__: hxd_App
 };
 var Main = function() {
+	this.previewSlots = [];
 	this.previewTextures = [];
 	this.collapsed = new haxe_ds_StringMap();
 	this.uiZoom = 1.25;
 	this.primCache = new haxe_ds_ObjectMap();
 	this.flashTime = 0.;
+	this.cookieUser = [null,null,null];
 	this.shotFrames = 30;
 	this.objects = [];
 	this.clay = false;
@@ -5247,13 +5249,43 @@ Main.prototype = $extend(hxd_App.prototype,{
 		hxd_Window.getInstance().addDragAndDropTarget($bind(this,this.onDrop));
 		this.parseArgs();
 	}
-	,readPixels: function(file) {
-		var pix = hxd_Res.load(file).toImage().getPixels();
+	,readPixels: function(slot) {
+		var user = this.cookieUser[slot];
+		var pix;
+		if(user != null) {
+			var bytes = user.bytes;
+			pix = hxd_res_Any.fromBytes(user.name,bytes).toImage().getPixels();
+		} else {
+			var file = Main.COOKIE_FILES[slot];
+			pix = hxd_Res.load(file).toImage().getPixels();
+		}
 		pix.convert(h3d_mat_Texture.nativeFormat);
 		return pix;
 	}
 	,loadCookieTextures: function() {
-		return { a : Main.mipTexture(this.readPixels(Main.COOKIE_FILES[0])), b : Main.mipTexture(this.readPixels(Main.COOKIE_FILES[1])), c : Main.mipTexture(this.readPixels(Main.COOKIE_FILES[2]))};
+		return { a : Main.mipTexture(this.readPixels(0)), b : Main.mipTexture(this.readPixels(1)), c : Main.mipTexture(this.readPixels(2))};
+	}
+	,setCookieTexture: function(slot,f) {
+		var prev = this.cookieUser[slot];
+		this.cookieUser[slot] = f;
+		try {
+			var t = this.loadCookieTextures();
+			this.sun.setTextures(t.a,t.b,t.c);
+			this.buildPreviews();
+			this.flash("tex" + (slot + 1) + ": " + (f == null ? "default" : f.name));
+		} catch( _g ) {
+			var e = haxe_Exception.caught(_g).unwrap();
+			this.cookieUser[slot] = prev;
+			this.flash("can't use " + (f == null ? "default" : f.name) + ": " + Std.string(e));
+		}
+	}
+	,browseCookieTexture: function(slot) {
+		var _gthis = this;
+		this.browse("Image",ModelImporter.IMAGE_EXTS,function(files) {
+			if(files.length > 0) {
+				_gthis.setCookieTexture(slot,files[0]);
+			}
+		});
 	}
 	,reloadTextures: function() {
 		try {
@@ -5572,7 +5604,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 				root.playAnimation(lib.loadAnimation());
 			} catch( _g ) {
 				var e = haxe_Exception.caught(_g).unwrap();
-				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 270, className : "Main", methodName : "instantiate"});
+				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 308, className : "Main", methodName : "instantiate"});
 			}
 		}
 		return root;
@@ -5701,7 +5733,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 			} catch( _g4 ) {
 				var e = haxe_Exception.caught(_g4).unwrap();
 				report.push(f.name + ": FAILED " + Std.string(e));
-				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 344, className : "Main", methodName : "importFiles"});
+				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 382, className : "Main", methodName : "importFiles"});
 			}
 		}
 		if(last != null) {
@@ -5769,13 +5801,50 @@ Main.prototype = $extend(hxd_App.prototype,{
 		if(all.length == 0) {
 			return;
 		}
+		if(all.length == 1 && ModelImporter.IMAGE_EXTS.indexOf(ModelImporter.ext(all[0].file)) >= 0 && this.texRoot != null && this.texRoot.visible && this.texBody.visible) {
+			var _g = 0;
+			var _g1 = this.previewSlots.length;
+			while(_g < _g1) {
+				var i = [_g++];
+				var _this = this.previewSlots[i[0]].getBounds();
+				var x = ev.dropX;
+				var y = ev.dropY;
+				if(y == null) {
+					y = 0.;
+				}
+				if(x == null) {
+					x = 0.;
+				}
+				var x1 = x;
+				var y1 = y;
+				if(y1 == null) {
+					y1 = 0.;
+				}
+				if(x1 == null) {
+					x1 = 0.;
+				}
+				var p_x = x1;
+				var p_y = y1;
+				if(p_x >= _this.xMin && p_x < _this.xMax && p_y >= _this.yMin && p_y < _this.yMax) {
+					var f = [all[0]];
+					f[0].getBytes((function(f,i) {
+						return function(b) {
+							if(b != null) {
+								_gthis.setCookieTexture(i[0],{ name : ModelImporter.baseName(f[0].file), bytes : b, path : null});
+							}
+						};
+					})(f,i));
+					return;
+				}
+			}
+		}
 		var out = [];
 		var left = all.length;
 		var _g = 0;
 		while(_g < all.length) {
-			var f = [all[_g]];
+			var f1 = [all[_g]];
 			++_g;
-			f[0].getBytes((function(f) {
+			f1[0].getBytes((function(f) {
 				return function(b) {
 					if(b != null) {
 						out.push({ name : ModelImporter.baseName(f[0].file), bytes : b, path : null});
@@ -5784,7 +5853,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 						_gthis.importFiles(out);
 					}
 				};
-			})(f));
+			})(f1));
 		}
 	}
 	,browse: function(title,exts,onFiles) {
@@ -6206,6 +6275,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.onResize();
 	}
 	,buildPreviews: function() {
+		var _gthis = this;
 		if(this.texBody == null) {
 			return;
 		}
@@ -6226,21 +6296,67 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.previewTextures = [];
 		this.previews = new h2d_Flow(this.texBody);
 		this.previews.set_horizontalSpacing(6);
+		this.previews.set_verticalAlign(h2d_FlowAlign.Top);
 		var names = ["tex1 (A)","tex2 (B)","tex3 (-C)"];
+		this.previewSlots = [];
 		var _g = 0;
 		var _g1 = Main.COOKIE_FILES.length;
 		while(_g < _g1) {
-			var i = _g++;
-			var tex = h3d_mat_Texture.fromPixels(this.readPixels(Main.COOKIE_FILES[i]));
+			var i = [_g++];
+			var tex = h3d_mat_Texture.fromPixels(this.readPixels(i[0]));
 			this.previewTextures.push(tex);
 			var f = new h2d_Flow(this.previews);
 			f.set_layout(h2d_FlowLayout.Vertical);
-			var b = new h2d_Bitmap(h2d_Tile.fromTexture(tex),f);
+			f.set_verticalSpacing(2);
+			var frame = [new h2d_Flow(f)];
+			frame[0].set_padding(2);
+			frame[0].set_backgroundTile(h2d_Tile.fromColor(0,1,1,0));
+			var b = new h2d_Bitmap(h2d_Tile.fromTexture(tex),frame[0]);
 			b.set_width(96);
 			b.set_height(96);
 			b.smooth = false;
-			new h2d_Text(font,f).set_text(names[i]);
+			frame[0].set_enableInteractive(true);
+			frame[0].interactive.set_cursor(hxd_Cursor.Button);
+			frame[0].interactive.onClick = (function(i) {
+				return function(_) {
+					_gthis.browseCookieTexture(i[0]);
+				};
+			})(i);
+			frame[0].interactive.onOver = (function(frame) {
+				return function(_) {
+					frame[0].set_backgroundTile(h2d_Tile.fromColor(16769152));
+				};
+			})(frame);
+			frame[0].interactive.onOut = (function(frame) {
+				return function(_) {
+					frame[0].set_backgroundTile(h2d_Tile.fromColor(0,1,1,0));
+				};
+			})(frame);
+			this.previewSlots.push(frame[0]);
+			var user = this.cookieUser[i[0]];
+			var t = new h2d_Text(font,f);
+			t.set_text(names[i[0]]);
+			if(user != null) {
+				var n = new h2d_Text(font,f);
+				n.set_text(user.name.length > 16 ? HxOverrides.substr(user.name,0,15) + "~" : user.name);
+				n.set_textColor(16769152);
+				this.addButton("default",(function(i) {
+					return function() {
+						_gthis.setCookieTexture(i[0],null);
+					};
+				})(i),f,3162192);
+			}
 		}
+		var hint = new h2d_Text(font,this.texBody);
+		hint.set_textColor(10066329);
+		hint.set_text("Click a texture to replace it\r\n(or drop an image on it).");
+		if(this.previewHint != null) {
+			var _this = this.previewHint;
+			if(_this != null && _this.parent != null) {
+				_this.parent.removeChild(_this);
+			}
+		}
+		this.previewHint = hint;
 		this.onResize();
 	}
 	,addButton: function(label,onClick,parent,color) {
