@@ -24,4 +24,4 @@ Controls:
 - `Space`: pause.
 - `I` or **Import FBX...**: load your own FBX together with its textures (multi-select), or drag and drop them onto the page.
 - `Del`: delete the selected object.
-- Mouse: orbit, pan and zoom.
+- Camera, touchpad friendly (Blender / Maya style): Alt+drag orbit, Alt+Shift+drag pan, Alt+Ctrl+drag zoom; middle / right mouse button also work. Scroll or pinch zooms, Shift+scroll pans, Alt+scroll orbits. Arrows orbit, Shift+arrows pan, PgUp / PgDn zoom. `F` frames the selected object, `Home` resets the view.

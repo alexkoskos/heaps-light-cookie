@@ -4854,6 +4854,1201 @@ EReg.prototype = {
 	}
 	,__class__: EReg
 };
+var _$EditorCamera_DragMode = $hxEnums["_EditorCamera.DragMode"] = { __ename__:true,__constructs__:null
+	,None: {_hx_name:"None",_hx_index:0,__enum__:"_EditorCamera.DragMode",toString:$estr}
+	,Orbit: {_hx_name:"Orbit",_hx_index:1,__enum__:"_EditorCamera.DragMode",toString:$estr}
+	,Pan: {_hx_name:"Pan",_hx_index:2,__enum__:"_EditorCamera.DragMode",toString:$estr}
+	,Zoom: {_hx_name:"Zoom",_hx_index:3,__enum__:"_EditorCamera.DragMode",toString:$estr}
+};
+_$EditorCamera_DragMode.__constructs__ = [_$EditorCamera_DragMode.None,_$EditorCamera_DragMode.Orbit,_$EditorCamera_DragMode.Pan,_$EditorCamera_DragMode.Zoom];
+_$EditorCamera_DragMode.__empty_constructs__ = [_$EditorCamera_DragMode.None,_$EditorCamera_DragMode.Orbit,_$EditorCamera_DragMode.Pan,_$EditorCamera_DragMode.Zoom];
+var h3d_scene_CameraController = function(distance,parent) {
+	var x = 0;
+	var y = 0;
+	var z = 0;
+	var w = 0;
+	if(w == null) {
+		w = 1.;
+	}
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	this.targetOffset = new h3d_Vector4Impl(x,y,z,w);
+	var x = 0.4;
+	var y = Math.PI / 4;
+	var z = Math.PI * 5 / 13;
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	this.targetPos = new h3d_VectorImpl(x,y,z);
+	this.curOffset = new h3d_Vector4Impl(0.,0.,0.,1.);
+	this.curPos = new h3d_VectorImpl(0.,0.,0.);
+	this.moveY = 0.;
+	this.moveX = 0.;
+	this.absStartMouseY = 0;
+	this.absStartMouseX = 0;
+	this.pushStartY = 0.;
+	this.pushStartX = 0.;
+	this.pushY = 0.;
+	this.pushX = 0.;
+	this.pushing = -1;
+	this.moveSpeed = 1.0;
+	this.wantedFOV = 60.0;
+	this.lockZPlanes = false;
+	this.smooth = 0.6;
+	this.panSpeed = 1.;
+	this.rotateSpeed = 1.;
+	this.friction = 0.4;
+	this.zoomAmount = 1.15;
+	this.enableZoom = true;
+	this.maxDistance = 1e20;
+	this.minDistance = 0.1;
+	h3d_scene_Object.call(this,parent);
+	this.set(distance);
+	var _this = this.curPos;
+	var v = this.targetPos;
+	_this.x = v.x;
+	_this.y = v.y;
+	_this.z = v.z;
+	var _this = this.curOffset;
+	var v = this.targetOffset;
+	_this.x = v.x;
+	_this.y = v.y;
+	_this.z = v.z;
+	_this.w = v.w;
+};
+$hxClasses["h3d.scene.CameraController"] = h3d_scene_CameraController;
+h3d_scene_CameraController.__name__ = "h3d.scene.CameraController";
+h3d_scene_CameraController.getCameraControllersClass = function() {
+	return [h3d_scene_OrbitCameraController,h3d_scene_FPSCameraController];
+};
+h3d_scene_CameraController.getCameraControllerClassIdx = function(ctrl) {
+	return h3d_scene_CameraController.getCameraControllersClass().indexOf(js_Boot.getClass(ctrl));
+};
+h3d_scene_CameraController.__super__ = h3d_scene_Object;
+h3d_scene_CameraController.prototype = $extend(h3d_scene_Object.prototype,{
+	get_distance: function() {
+		return this.curPos.x / this.curOffset.w;
+	}
+	,get_targetDistance: function() {
+		return this.targetPos.x / this.targetOffset.w;
+	}
+	,get_theta: function() {
+		return this.curPos.y;
+	}
+	,get_phi: function() {
+		return this.curPos.z;
+	}
+	,get_fovY: function() {
+		return this.curOffset.w;
+	}
+	,get_target: function() {
+		var _this = this.curOffset;
+		var x = _this.x;
+		var y = _this.y;
+		var z = _this.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,onAdd: function() {
+		h3d_scene_Object.prototype.onAdd.call(this);
+		this.scene = this.getScene();
+		this.scene.addEventListener($bind(this,this.onEvent));
+		if(this.curOffset.w == 0) {
+			this.curPos.x *= this.scene.camera.fovY;
+		}
+		this.curOffset.w = this.scene.camera.fovY;
+		var _this = this.targetPos;
+		var v = this.curPos;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		var _this = this.targetOffset;
+		var v = this.curOffset;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		_this.w = v.w;
+	}
+	,onRemove: function() {
+		h3d_scene_Object.prototype.onRemove.call(this);
+		this.scene.removeEventListener($bind(this,this.onEvent));
+		this.scene = null;
+	}
+	,sync: function(ctx) {
+		if(ctx.scene.renderer.renderMode == h3d_scene_RenderMode.LightProbe) {
+			return;
+		}
+		if(!ctx.visibleFlag && (this.flags & 64) == 0) {
+			h3d_scene_Object.prototype.sync.call(this,ctx);
+			return;
+		}
+		if(this.moveX != 0) {
+			this.targetPos.y += this.moveX * 0.003 * this.rotateSpeed;
+			this.moveX *= 1 - this.friction;
+			if(Math.abs(this.moveX) < 1) {
+				this.moveX = 0;
+			}
+		}
+		if(this.moveY != 0) {
+			this.targetPos.z -= this.moveY * 0.003 * this.rotateSpeed;
+			var E = 2e-5;
+			var bound = Math.PI - E;
+			if(this.targetPos.z < E) {
+				this.targetPos.z = E;
+			}
+			if(this.targetPos.z > bound) {
+				this.targetPos.z = bound;
+			}
+			this.moveY *= 1 - this.friction;
+			if(Math.abs(this.moveY) < 1) {
+				this.moveY = 0;
+			}
+		}
+		var b = 1 - Math.pow(this.smooth,ctx.elapsedTime * 60);
+		var dt = 1 > b ? b : 1;
+		var _this = this.curOffset;
+		var v1 = this.curOffset;
+		var v2 = this.targetOffset;
+		var a = v1.x;
+		_this.x = a + dt * (v2.x - a);
+		var a = v1.y;
+		_this.y = a + dt * (v2.y - a);
+		var a = v1.z;
+		_this.z = a + dt * (v2.z - a);
+		var a = v1.w;
+		_this.w = a + dt * (v2.w - a);
+		var _this = this.curPos;
+		var v1 = this.curPos;
+		var v2 = this.targetPos;
+		var a = v1.x;
+		_this.x = a + dt * (v2.x - a);
+		var a = v1.y;
+		_this.y = a + dt * (v2.y - a);
+		var a = v1.z;
+		_this.z = a + dt * (v2.z - a);
+		this.syncCamera();
+		h3d_scene_Object.prototype.sync.call(this,ctx);
+	}
+	,set: function(distance,theta,phi,target,fovY) {
+		if(theta != null) {
+			this.targetPos.y = theta;
+		}
+		if(phi != null) {
+			this.targetPos.z = phi;
+		}
+		if(target != null) {
+			var _this = this.targetOffset;
+			var x = target.x;
+			var y = target.y;
+			var z = target.z;
+			var w = this.targetOffset.w;
+			if(w == null) {
+				w = 1.;
+			}
+			if(z == null) {
+				z = 0.;
+			}
+			if(y == null) {
+				y = 0.;
+			}
+			if(x == null) {
+				x = 0.;
+			}
+			_this.x = x;
+			_this.y = y;
+			_this.z = z;
+			_this.w = w;
+		}
+		if(fovY != null) {
+			this.targetOffset.w = fovY;
+		}
+		if(distance != null) {
+			this.targetPos.x = distance * (this.targetOffset.w == 0 ? 1 : this.targetOffset.w);
+		}
+	}
+	,loadFromCamera: function(animate) {
+		if(animate == null) {
+			animate = false;
+		}
+		var scene = this.scene == null ? this.getScene() : this.scene;
+		if(scene == null) {
+			throw haxe_Exception.thrown("Not in scene");
+		}
+		var _this = this.targetOffset;
+		var x = scene.camera.target.x;
+		var y = scene.camera.target.y;
+		var z = scene.camera.target.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		_this.x = x;
+		_this.y = y;
+		_this.z = z;
+		_this.w = 1.;
+		this.targetOffset.w = scene.camera.fovY;
+		var this1 = scene.camera.pos;
+		var v = scene.camera.target;
+		var x = this1.x - v.x;
+		var y = this1.y - v.y;
+		var z = this1.z - v.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var _this_x = x1;
+		var _this_y = y1;
+		var _this_z = z1;
+		var r = Math.sqrt(_this_x * _this_x + _this_y * _this_y + _this_z * _this_z);
+		var _this = this.targetPos;
+		var x = r;
+		var y = Math.atan2(_this_y,_this_x);
+		var z = Math.acos(_this_z / r);
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		_this.x = x;
+		_this.y = y;
+		_this.z = z;
+		this.targetPos.x *= this.targetOffset.w;
+		this.curOffset.w = scene.camera.fovY;
+		if(!animate) {
+			this.toTarget();
+		} else {
+			this.syncCamera();
+		}
+	}
+	,initFromScene: function() {
+		var scene = this.getScene();
+		if(scene == null) {
+			throw haxe_Exception.thrown("Not in scene");
+		}
+		var bounds = scene.getBounds();
+		var x = (bounds.xMin + bounds.xMax) * 0.5;
+		var y = (bounds.yMin + bounds.yMax) * 0.5;
+		var z = (bounds.zMin + bounds.zMax) * 0.5;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var center_x = x1;
+		var center_y = y1;
+		var center_z = z1;
+		var _this = scene.camera.target;
+		var x = center_x;
+		var y = center_y;
+		var z = center_z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var v_x = x1;
+		var v_y = y1;
+		var v_z = z1;
+		_this.x = v_x;
+		_this.y = v_y;
+		_this.z = v_z;
+		var x = bounds.xMax;
+		var y = bounds.yMax;
+		var z = bounds.zMax;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var this_x = x1;
+		var this_y = y1;
+		var this_z = z1;
+		var x = this_x - center_x;
+		var y = this_y - center_y;
+		var z = this_z - center_z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var d = new h3d_VectorImpl(x,y,z);
+		d.x *= 5;
+		d.y *= 5;
+		d.z *= 5;
+		d.z *= 0.5;
+		var x = d.x + center_x;
+		var y = d.y + center_y;
+		var z = d.z + center_z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		d = new h3d_VectorImpl(x,y,z);
+		var _this = scene.camera.pos;
+		var x = d.x;
+		var y = d.y;
+		var z = d.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var v_x = x1;
+		var v_y = y1;
+		var v_z = z1;
+		_this.x = v_x;
+		_this.y = v_y;
+		_this.z = v_z;
+		this.loadFromCamera();
+	}
+	,toTarget: function() {
+		var _this = this.curPos;
+		var v = this.targetPos;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		var _this = this.curOffset;
+		var v = this.targetOffset;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		_this.w = v.w;
+		this.syncCamera();
+	}
+	,fov: function(delta) {
+		this.targetOffset.w += delta;
+		if(this.targetOffset.w >= 179) {
+			this.targetOffset.w = 179;
+		}
+		if(this.targetOffset.w < 1) {
+			this.targetOffset.w = 1;
+		}
+	}
+	,offset: function(pt) {
+		this.targetOffset.x -= pt.x;
+		this.targetOffset.y -= pt.y;
+		this.targetOffset.z -= pt.z;
+	}
+	,pan: function(dx,dy,dz) {
+		if(dz == null) {
+			dz = 0.;
+		}
+		var x = dx;
+		var y = dy;
+		var z = dz;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		var w = 1.;
+		if(w == null) {
+			w = 1.;
+		}
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var _this_x = x1;
+		var _this_y = y1;
+		var _this_z = z1;
+		var _this_w = w;
+		this.scene.camera.update();
+		var m = this.scene.camera.getInverseView();
+		var px = _this_x * m._11 + _this_y * m._21 + _this_z * m._31;
+		var py = _this_x * m._12 + _this_y * m._22 + _this_z * m._32;
+		var pz = _this_x * m._13 + _this_y * m._23 + _this_z * m._33;
+		_this_x = px;
+		_this_y = py;
+		_this_z = pz;
+		_this_w = 0;
+		var this1 = this.targetOffset;
+		var x = this1.x + _this_x;
+		var y = this1.y + _this_y;
+		var z = this1.z + _this_z;
+		var w = this1.w + _this_w;
+		if(w == null) {
+			w = 1.;
+		}
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		this.targetOffset = new h3d_Vector4Impl(x,y,z,w);
+	}
+	,rot: function(dx,dy) {
+		this.moveX += dx;
+		this.moveY += dy;
+	}
+	,zoom: function(delta) {
+		if(this.enableZoom) {
+			var dist = this.targetPos.x / this.targetOffset.w;
+			if(dist > this.minDistance && delta < 0 || dist < this.maxDistance && delta > 0) {
+				this.targetPos.x *= Math.pow(this.zoomAmount,delta);
+				var expectedDist = this.targetPos.x / this.targetOffset.w;
+				if(expectedDist < this.minDistance) {
+					this.targetPos.x = this.minDistance * this.targetOffset.w;
+				}
+				if(expectedDist > this.maxDistance) {
+					this.targetPos.x = this.maxDistance * this.targetOffset.w;
+				}
+			}
+		} else {
+			this.pan(0.0,0.0,-this.panSpeed * delta);
+		}
+	}
+	,syncCamera: function() {
+		var cam = this.getScene().camera;
+		var distance = this.curPos.x / this.curOffset.w;
+		var _this = cam.target;
+		var _this1 = this.curOffset;
+		var x = _this1.x;
+		var y = _this1.y;
+		var z = _this1.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var v_x = x1;
+		var v_y = y1;
+		var v_z = z1;
+		_this.x = v_x;
+		_this.y = v_y;
+		_this.z = v_z;
+		var _this = cam.pos;
+		var x = distance * Math.cos(this.curPos.y) * Math.sin(this.curPos.z) + cam.target.x;
+		var y = distance * Math.sin(this.curPos.y) * Math.sin(this.curPos.z) + cam.target.y;
+		var z = distance * Math.cos(this.curPos.z) + cam.target.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		_this.x = x;
+		_this.y = y;
+		_this.z = z;
+		if(!this.lockZPlanes) {
+			cam.zNear = Math.max(distance * 0.01,0.1);
+			cam.zFar = Math.max(distance * 100,1000);
+		}
+		cam.fovY = this.curOffset.w;
+		cam.update();
+	}
+	,onEvent: function(e) {
+		var p = this;
+		while(p != null) {
+			if((p.flags & 2) == 0) {
+				e.propagate = true;
+				return;
+			}
+			p = p.parent;
+		}
+		this.onCustomEvent(e);
+		if(e.propagate == false) {
+			return;
+		}
+		this.onEventInternal(e);
+	}
+	,onEventInternal: function(e) {
+	}
+	,onCustomEvent: function(e) {
+	}
+	,onClick: function(e) {
+	}
+	,__class__: h3d_scene_CameraController
+});
+var h3d_scene_OrbitCameraController = function(distance,parent) {
+	this.moveCount = 0;
+	h3d_scene_CameraController.call(this,distance,parent);
+	this.name = "OrbitCameraController";
+};
+$hxClasses["h3d.scene.OrbitCameraController"] = h3d_scene_OrbitCameraController;
+h3d_scene_OrbitCameraController.__name__ = "h3d.scene.OrbitCameraController";
+h3d_scene_OrbitCameraController.__super__ = h3d_scene_CameraController;
+h3d_scene_OrbitCameraController.prototype = $extend(h3d_scene_CameraController.prototype,{
+	onEventInternal: function(e) {
+		switch(e.kind._hx_index) {
+		case 0:
+			this.pushing = e.button;
+			if(this.pushing == 0 && hxd_Key.isDown(18)) {
+				this.pushing = 2;
+			}
+			this.pushTime = HxOverrides.now() / 1000;
+			this.pushStartX = this.pushX = e.relX;
+			this.pushStartY = this.pushY = e.relY;
+			var x = this.pushX;
+			var y = this.pushY;
+			if(y == null) {
+				y = 0.;
+			}
+			if(x == null) {
+				x = 0.;
+			}
+			this.startPush = new h2d_col_PointImpl(x,y);
+			this.moveCount = 0;
+			this.scene.events.startCapture($bind(this,this.onEvent));
+			this.scene.window.set_mouseMode(hxd_impl_MouseMode.AbsoluteUnbound(true));
+			break;
+		case 2:
+			var tmp;
+			if(this.moveCount < 10) {
+				var dx = this.pushX - e.relX;
+				var dy = this.pushY - e.relY;
+				tmp = dx * dx + dy * dy > 100000;
+			} else {
+				tmp = false;
+			}
+			if(tmp) {
+				this.pushX = e.relX;
+				this.pushY = e.relY;
+				return;
+			}
+			this.moveCount++;
+			switch(this.pushing) {
+			case 1:
+				var tmp;
+				if(this.startPush != null) {
+					var _this = this.startPush;
+					var x = e.relX;
+					var y = e.relY;
+					if(y == null) {
+						y = 0.;
+					}
+					if(x == null) {
+						x = 0.;
+					}
+					var x1 = x;
+					var y1 = y;
+					if(y1 == null) {
+						y1 = 0.;
+					}
+					if(x1 == null) {
+						x1 = 0.;
+					}
+					var p_x = x1;
+					var p_y = y1;
+					var dx = _this.x - p_x;
+					var dy = _this.y - p_y;
+					tmp = Math.sqrt(dx * dx + dy * dy) > 3;
+				} else {
+					tmp = false;
+				}
+				if(tmp) {
+					var m = 0.001 * this.curPos.x * this.panSpeed / 25;
+					this.pan(-(e.relX - this.pushX) * m,(e.relY - this.pushY) * m);
+				}
+				this.pushX = e.relX;
+				this.pushY = e.relY;
+				break;
+			case 2:
+				this.rot(e.relX - this.pushX,e.relY - this.pushY);
+				this.pushX = e.relX;
+				this.pushY = e.relY;
+				break;
+			default:
+			}
+			break;
+		case 5:
+			this.zoom(e.wheelDelta);
+			break;
+		case 6:
+			hxd_Window.inst.set_mouseMode(hxd_impl_MouseMode.Absolute);
+			break;
+		case 1:case 10:
+			if(this.pushing == e.button || this.pushing == 2) {
+				this.pushing = -1;
+				this.startPush = null;
+				var tmp;
+				if(e.kind == hxd_EventKind.ERelease && HxOverrides.now() / 1000 - this.pushTime < 0.2) {
+					var dx = e.relX - this.pushStartX;
+					var dy = e.relY - this.pushStartY;
+					var dz = 0.;
+					if(dz == null) {
+						dz = 0.;
+					}
+					tmp = Math.sqrt(dx * dx + dy * dy + dz * dz) < 5;
+				} else {
+					tmp = false;
+				}
+				if(tmp) {
+					this.onClick(e);
+				}
+				this.scene.window.set_mouseMode(hxd_impl_MouseMode.Absolute);
+				this.scene.events.stopCapture();
+			}
+			break;
+		default:
+		}
+	}
+	,moveKeys: function() {
+		var x = 0.;
+		var y = 0.;
+		var z = 0.;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var mov_x = x;
+		var mov_y = y;
+		var mov_z = z;
+		if(hxd_Key.isDown(38) || hxd_Key.isDown(90) || hxd_Key.isDown(87)) {
+			++mov_x;
+		}
+		if(hxd_Key.isDown(40) || hxd_Key.isDown(83)) {
+			--mov_x;
+		}
+		if(hxd_Key.isDown(37) || hxd_Key.isDown(81) || hxd_Key.isDown(65)) {
+			--mov_y;
+		}
+		if(hxd_Key.isDown(39) || hxd_Key.isDown(68)) {
+			++mov_y;
+		}
+		if(mov_x == 0 && mov_y == 0) {
+			return;
+		}
+		var x = mov_x * Math.cos(this.curPos.y) + mov_y * Math.cos(Math.PI / 2 + this.curPos.y);
+		var y = mov_x * Math.sin(this.curPos.y) + mov_y * Math.sin(Math.PI / 2 + this.curPos.y);
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z = 0.;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var dir_x = x1;
+		var dir_y = y1;
+		var dir_z = z;
+		var v = 0.01 * this.moveSpeed * (this.curPos.x / this.curOffset.w + this.scene.camera.zNear);
+		var x = dir_x * v;
+		var y = dir_y * v;
+		var z = dir_z * v;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var delta = new h3d_VectorImpl(x,y,z);
+		this.offset(delta);
+	}
+	,sync: function(ctx) {
+		if(this.pushing == 2 || this.pushing == 1) {
+			this.moveKeys();
+		}
+		var cam = this.getScene().camera;
+		cam.orthoBounds = null;
+		this.curOffset.w = this.wantedFOV;
+		this.targetOffset.w = this.wantedFOV;
+		var old = ctx.elapsedTime;
+		ctx.elapsedTime = hxd_Timer.dt;
+		h3d_scene_CameraController.prototype.sync.call(this,ctx);
+		ctx.elapsedTime = old;
+	}
+	,__class__: h3d_scene_OrbitCameraController
+});
+var EditorCamera = function(parent) {
+	this.mode = _$EditorCamera_DragMode.None;
+	var _gthis = this;
+	h3d_scene_OrbitCameraController.call(this,null,parent);
+	var canvas = hxd_Window.getInstance().canvas;
+	canvas.addEventListener("wheel",function(e) {
+		var k;
+		switch(e.deltaMode) {
+		case 1:
+			k = 40.;
+			break;
+		case 2:
+			k = 800.;
+			break;
+		default:
+			k = 1.;
+		}
+		_gthis.lastWheel = { dx : e.deltaX * k / 120, dy : e.deltaY * k / 120, time : HxOverrides.now() / 1000};
+	},{ capture : true, passive : false});
+	window.addEventListener("keyup",function(e) {
+		if(e.key == "Alt") {
+			e.preventDefault();
+		}
+	});
+	window.addEventListener("keydown",function(e) {
+		if(e.key == "Alt") {
+			e.preventDefault();
+		}
+	});
+};
+$hxClasses["EditorCamera"] = EditorCamera;
+EditorCamera.__name__ = "EditorCamera";
+EditorCamera.__super__ = h3d_scene_OrbitCameraController;
+EditorCamera.prototype = $extend(h3d_scene_OrbitCameraController.prototype,{
+	mods: function() {
+		return { alt : hxd_Key.isDown(18), shift : hxd_Key.isDown(16), ctrl : hxd_Key.isDown(17)};
+	}
+	,panScale: function() {
+		return 0.001 * this.curPos.x * this.panSpeed / 25;
+	}
+	,onEventInternal: function(e) {
+		switch(e.kind._hx_index) {
+		case 0:
+			if(this.pushing >= 0) {
+				return;
+			}
+			var m_alt = hxd_Key.isDown(18);
+			var m_shift = hxd_Key.isDown(16);
+			var m_ctrl = hxd_Key.isDown(17);
+			var tmp;
+			switch(e.button) {
+			case 0:
+				tmp = !m_alt ? _$EditorCamera_DragMode.None : m_ctrl ? _$EditorCamera_DragMode.Zoom : m_shift ? _$EditorCamera_DragMode.Pan : _$EditorCamera_DragMode.Orbit;
+				break;
+			case 1:
+				tmp = m_alt ? _$EditorCamera_DragMode.Zoom : _$EditorCamera_DragMode.Pan;
+				break;
+			case 2:
+				tmp = m_ctrl ? _$EditorCamera_DragMode.Zoom : m_shift || m_alt ? _$EditorCamera_DragMode.Pan : _$EditorCamera_DragMode.Orbit;
+				break;
+			default:
+				tmp = _$EditorCamera_DragMode.None;
+			}
+			this.mode = tmp;
+			if(this.mode == _$EditorCamera_DragMode.None) {
+				return;
+			}
+			this.pushing = e.button;
+			this.pushTime = HxOverrides.now() / 1000;
+			this.pushStartX = this.pushX = e.relX;
+			this.pushStartY = this.pushY = e.relY;
+			var x = this.pushX;
+			var y = this.pushY;
+			if(y == null) {
+				y = 0.;
+			}
+			if(x == null) {
+				x = 0.;
+			}
+			this.startPush = new h2d_col_PointImpl(x,y);
+			this.scene.events.startCapture($bind(this,this.onEvent));
+			this.scene.window.set_mouseMode(hxd_impl_MouseMode.AbsoluteUnbound(true));
+			break;
+		case 2:
+			if(this.pushing < 0) {
+				return;
+			}
+			var dx = e.relX - this.pushX;
+			var dy = e.relY - this.pushY;
+			this.pushX = e.relX;
+			this.pushY = e.relY;
+			if(dx * dx + dy * dy > 100000) {
+				return;
+			}
+			switch(this.mode._hx_index) {
+			case 0:
+				break;
+			case 1:
+				this.rot(dx,dy);
+				break;
+			case 2:
+				var m = 0.001 * this.curPos.x * this.panSpeed / 25;
+				this.pan(-dx * m,dy * m);
+				break;
+			case 3:
+				this.zoom(dy * 0.02);
+				break;
+			}
+			break;
+		case 5:
+			this.onWheel(e);
+			break;
+		case 6:
+			hxd_Window.getInstance().set_mouseMode(hxd_impl_MouseMode.Absolute);
+			break;
+		case 1:case 10:
+			if(this.pushing == e.button) {
+				this.pushing = -1;
+				this.mode = _$EditorCamera_DragMode.None;
+				this.startPush = null;
+				var tmp;
+				if(e.kind == hxd_EventKind.ERelease && HxOverrides.now() / 1000 - this.pushTime < 0.2) {
+					var dx = e.relX - this.pushStartX;
+					var dy = e.relY - this.pushStartY;
+					var dz = 0.;
+					if(dz == null) {
+						dz = 0.;
+					}
+					tmp = Math.sqrt(dx * dx + dy * dy + dz * dz) < 5;
+				} else {
+					tmp = false;
+				}
+				if(tmp) {
+					this.onClick(e);
+				}
+				this.scene.window.set_mouseMode(hxd_impl_MouseMode.Absolute);
+				this.scene.events.stopCapture();
+			}
+			break;
+		default:
+		}
+	}
+	,onWheel: function(e) {
+		var dx = 0.;
+		var dy = e.wheelDelta;
+		if(this.lastWheel != null && HxOverrides.now() / 1000 - this.lastWheel.time < 0.1) {
+			dx = this.lastWheel.dx;
+			dy = this.lastWheel.dy;
+		}
+		var m_alt = hxd_Key.isDown(18);
+		var m_shift = hxd_Key.isDown(16);
+		var m_ctrl = hxd_Key.isDown(17);
+		if(m_ctrl) {
+			this.zoom(dy * 2);
+		} else if(m_shift) {
+			var k = 0.08 * (this.curPos.x / this.curOffset.w);
+			this.pan(dx * k,-dy * k);
+		} else if(m_alt) {
+			this.rot(-dx * 40,-dy * 40);
+		} else {
+			this.zoom(dy);
+		}
+	}
+	,keyboard: function(dt) {
+		if(this.pushing >= 0) {
+			return;
+		}
+		var m_alt = hxd_Key.isDown(18);
+		var m_shift = hxd_Key.isDown(16);
+		var m_ctrl = hxd_Key.isDown(17);
+		var x = 0.;
+		var y = 0.;
+		var z = 0.;
+		if(hxd_Key.isDown(37) || hxd_Key.isDown(100)) {
+			--x;
+		}
+		if(hxd_Key.isDown(39) || hxd_Key.isDown(102)) {
+			++x;
+		}
+		if(hxd_Key.isDown(38) || hxd_Key.isDown(104)) {
+			--y;
+		}
+		if(hxd_Key.isDown(40) || hxd_Key.isDown(98)) {
+			++y;
+		}
+		if(hxd_Key.isDown(33) || hxd_Key.isDown(107) || hxd_Key.isDown(187)) {
+			--z;
+		}
+		if(hxd_Key.isDown(34) || hxd_Key.isDown(109) || hxd_Key.isDown(189)) {
+			++z;
+		}
+		if(m_ctrl) {
+			z += y;
+			y = 0;
+			x = 0;
+		}
+		if(x == 0 && y == 0 && z == 0) {
+			return;
+		}
+		if(m_shift) {
+			var k = 0.8 * (this.curPos.x / this.curOffset.w) * dt;
+			this.pan(x * k,-y * k);
+		} else if(x != 0 || y != 0) {
+			this.targetPos.y += x * 1.6 * dt;
+			var f = this.targetPos.z + y * 1.2 * dt;
+			var min = 2e-5;
+			var max = Math.PI - 2e-5;
+			if(max == null) {
+				max = 1.;
+			}
+			if(min == null) {
+				min = 0.;
+			}
+			this.targetPos.z = f < min ? min : f > max ? max : f;
+		}
+		if(z != 0) {
+			this.zoom(z * 5 * dt);
+		}
+	}
+	,sync: function(ctx) {
+		this.keyboard(hxd_Timer.dt);
+		h3d_scene_OrbitCameraController.prototype.sync.call(this,ctx);
+	}
+	,frameBounds: function(b) {
+		if(b == null || (b.xMax < b.xMin || b.yMax < b.yMin || b.zMax < b.zMin)) {
+			return;
+		}
+		var x = b.xMax;
+		var y = b.yMax;
+		var z = b.zMax;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var this_x = x1;
+		var this_y = y1;
+		var this_z = z1;
+		var x = (b.xMin + b.xMax) * 0.5;
+		var y = (b.yMin + b.yMax) * 0.5;
+		var z = (b.zMin + b.zMax) * 0.5;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var v_x = x1;
+		var v_y = y1;
+		var v_z = z1;
+		var x = this_x - v_x;
+		var y = this_y - v_y;
+		var z = this_z - v_z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var _this_x = x1;
+		var _this_y = y1;
+		var _this_z = z1;
+		var r = Math.max(Math.sqrt(_this_x * _this_x + _this_y * _this_y + _this_z * _this_z),0.5);
+		var d = r / Math.sin(this.wantedFOV * Math.PI / 360) * 1.1;
+		var x = (b.xMin + b.xMax) * 0.5;
+		var y = (b.yMin + b.yMax) * 0.5;
+		var z = (b.zMin + b.zMax) * 0.5;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		this.set(d,null,null,new h3d_VectorImpl(x,y,z));
+	}
+	,__class__: EditorCamera
+});
 var HxOverrides = function() { };
 $hxClasses["HxOverrides"] = HxOverrides;
 HxOverrides.__name__ = "HxOverrides";
@@ -5122,6 +6317,502 @@ hxd_App.prototype = {
 	}
 	,__class__: hxd_App
 };
+var h3d_VectorImpl = function(x,y,z) {
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	this.x = x;
+	this.y = y;
+	this.z = z;
+};
+$hxClasses["h3d.VectorImpl"] = h3d_VectorImpl;
+h3d_VectorImpl.__name__ = "h3d.VectorImpl";
+h3d_VectorImpl.prototype = {
+	distance: function(v) {
+		var dx = v.x - this.x;
+		var dy = v.y - this.y;
+		var dz = v.z - this.z;
+		return Math.sqrt(dx * dx + dy * dy + dz * dz);
+	}
+	,distanceSq: function(v) {
+		var dx = v.x - this.x;
+		var dy = v.y - this.y;
+		var dz = v.z - this.z;
+		return dx * dx + dy * dy + dz * dz;
+	}
+	,sub: function(v) {
+		var x = this.x - v.x;
+		var y = this.y - v.y;
+		var z = this.z - v.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,add: function(v) {
+		var x = this.x + v.x;
+		var y = this.y + v.y;
+		var z = this.z + v.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,scaled: function(v) {
+		var x = this.x * v;
+		var y = this.y * v;
+		var z = this.z * v;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,equals: function(v) {
+		if(this.x == v.x && this.y == v.y) {
+			return this.z == v.z;
+		} else {
+			return false;
+		}
+	}
+	,cross: function(v) {
+		var x = this.y * v.z - this.z * v.y;
+		var y = this.z * v.x - this.x * v.z;
+		var z = this.x * v.y - this.y * v.x;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,dot: function(v) {
+		return this.x * v.x + this.y * v.y + this.z * v.z;
+	}
+	,lengthSq: function() {
+		return this.x * this.x + this.y * this.y + this.z * this.z;
+	}
+	,length: function() {
+		return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
+	}
+	,normalize: function() {
+		var k = this.x * this.x + this.y * this.y + this.z * this.z;
+		if(k < 1e-20) {
+			k = 0;
+		} else {
+			k = 1. / Math.sqrt(k);
+		}
+		this.x *= k;
+		this.y *= k;
+		this.z *= k;
+	}
+	,normalized: function() {
+		var k = this.x * this.x + this.y * this.y + this.z * this.z;
+		if(k < 1e-20) {
+			k = 0;
+		} else {
+			k = 1. / Math.sqrt(k);
+		}
+		var x = this.x * k;
+		var y = this.y * k;
+		var z = this.z * k;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,packNormal: function() {
+		this.x = this.x * 0.5 + 0.5;
+		this.y = this.y * 0.5 + 0.5;
+		this.z = this.z * 0.5 + 0.5;
+	}
+	,unpackNormal: function() {
+		this.x = this.x * 2.0 - 1.0;
+		this.y = this.y * 2.0 - 1.0;
+		this.z = this.z * 2.0 - 1.0;
+	}
+	,normalStrength: function(strength) {
+		var k = 1.0 / strength;
+		this.x *= k;
+		this.y *= k;
+		var k = this.x * this.x + this.y * this.y + this.z * this.z;
+		if(k < 1e-20) {
+			k = 0;
+		} else {
+			k = 1. / Math.sqrt(k);
+		}
+		this.x *= k;
+		this.y *= k;
+		this.z *= k;
+	}
+	,set: function(x,y,z) {
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		this.x = x;
+		this.y = y;
+		this.z = z;
+	}
+	,load: function(v) {
+		this.x = v.x;
+		this.y = v.y;
+		this.z = v.z;
+	}
+	,scale: function(f) {
+		this.x *= f;
+		this.y *= f;
+		this.z *= f;
+	}
+	,lerp: function(v1,v2,k) {
+		var a = v1.x;
+		this.x = a + k * (v2.x - a);
+		var a = v1.y;
+		this.y = a + k * (v2.y - a);
+		var a = v1.z;
+		this.z = a + k * (v2.z - a);
+	}
+	,min: function(v) {
+		var a = this.x;
+		var b = v.x;
+		this.x = a > b ? b : a;
+		var a = this.y;
+		var b = v.y;
+		this.y = a > b ? b : a;
+		var a = this.z;
+		var b = v.z;
+		this.z = a > b ? b : a;
+	}
+	,max: function(v) {
+		var a = this.x;
+		var b = v.x;
+		this.x = a < b ? b : a;
+		var a = this.y;
+		var b = v.y;
+		this.y = a < b ? b : a;
+		var a = this.z;
+		var b = v.z;
+		this.z = a < b ? b : a;
+	}
+	,transform: function(m) {
+		var px = this.x * m._11 + this.y * m._21 + this.z * m._31 + m._41;
+		var py = this.x * m._12 + this.y * m._22 + this.z * m._32 + m._42;
+		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33 + m._43;
+		this.x = px;
+		this.y = py;
+		this.z = pz;
+	}
+	,transformed: function(m) {
+		var px = this.x * m._11 + this.y * m._21 + this.z * m._31 + m._41;
+		var py = this.x * m._12 + this.y * m._22 + this.z * m._32 + m._42;
+		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33 + m._43;
+		var x = px;
+		var y = py;
+		var z = pz;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,transform3x3: function(m) {
+		var px = this.x * m._11 + this.y * m._21 + this.z * m._31;
+		var py = this.x * m._12 + this.y * m._22 + this.z * m._32;
+		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33;
+		this.x = px;
+		this.y = py;
+		this.z = pz;
+	}
+	,transformed3x3: function(m) {
+		var px = this.x * m._11 + this.y * m._21 + this.z * m._31;
+		var py = this.x * m._12 + this.y * m._22 + this.z * m._32;
+		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33;
+		var x = px;
+		var y = py;
+		var z = pz;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,clone: function() {
+		var x = this.x;
+		var y = this.y;
+		var z = this.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,toVector4: function() {
+		var x = this.x;
+		var y = this.y;
+		var z = this.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_Vector4Impl(x,y,z,1.);
+	}
+	,to2D: function() {
+		var x = this.x;
+		var y = this.y;
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h2d_col_PointImpl(x,y);
+	}
+	,toString: function() {
+		return "{" + hxd_Math.fmt(this.x) + "," + hxd_Math.fmt(this.y) + "," + hxd_Math.fmt(this.z) + "}";
+	}
+	,reflect: function(n) {
+		var k = 2 * (this.x * n.x + this.y * n.y + this.z * n.z);
+		var x = this.x - k * n.x;
+		var y = this.y - k * n.y;
+		var z = this.z - k * n.z;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,project: function(m) {
+		var px = this.x * m._11 + this.y * m._21 + this.z * m._31 + m._41;
+		var py = this.x * m._12 + this.y * m._22 + this.z * m._32 + m._42;
+		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33 + m._43;
+		var iw = 1 / (this.x * m._14 + this.y * m._24 + this.z * m._34 + m._44);
+		this.x = px * iw;
+		this.y = py * iw;
+		this.z = pz * iw;
+	}
+	,get_r: function() {
+		return this.x;
+	}
+	,get_g: function() {
+		return this.y;
+	}
+	,get_b: function() {
+		return this.z;
+	}
+	,set_r: function(v) {
+		return this.x = v;
+	}
+	,set_g: function(v) {
+		return this.y = v;
+	}
+	,set_b: function(v) {
+		return this.z = v;
+	}
+	,setColor: function(c) {
+		this.x = (c >> 16 & 255) / 255;
+		this.y = (c >> 8 & 255) / 255;
+		this.z = (c & 255) / 255;
+	}
+	,makeColor: function(hue,saturation,brightness) {
+		if(brightness == null) {
+			brightness = 0.5;
+		}
+		if(saturation == null) {
+			saturation = 1.;
+		}
+		var r = hue % 6.2831853071795862;
+		hue = r >= 0 ? r : r + 6.2831853071795862;
+		var f = 2 * brightness - 1;
+		var c = (1 - (f < 0 ? -f : f)) * saturation;
+		var f = hue * 3 / 3.14159265358979323 % 2. - 1;
+		var x = c * (1 - (f < 0 ? -f : f));
+		var m = brightness - c / 2;
+		if(hue < 1.0471975511965976) {
+			this.x = c;
+			this.y = x;
+			this.z = 0;
+		} else if(hue < 2.0943951023931953) {
+			this.x = x;
+			this.y = c;
+			this.z = 0;
+		} else if(hue < 3.14159265358979323) {
+			this.x = 0;
+			this.y = c;
+			this.z = x;
+		} else if(hue < 4.1887902047863905) {
+			this.x = 0;
+			this.y = x;
+			this.z = c;
+		} else if(hue < 5.2359877559829888) {
+			this.x = x;
+			this.y = 0;
+			this.z = c;
+		} else {
+			this.x = c;
+			this.y = 0;
+			this.z = x;
+		}
+		this.x += m;
+		this.y += m;
+		this.z += m;
+	}
+	,toColor: function() {
+		var f = this.x;
+		var f1 = this.y;
+		var f2 = this.z;
+		return -16777216 | ((f < 0. ? 0. : f > 1. ? 1. : f) * 255 + 0.499 | 0) << 16 | ((f1 < 0. ? 0. : f1 > 1. ? 1. : f1) * 255 + 0.499 | 0) << 8 | ((f2 < 0. ? 0. : f2 > 1. ? 1. : f2) * 255 + 0.499 | 0);
+	}
+	,toColorHSL: function() {
+		var a = this.x;
+		var b = this.y;
+		var a1 = a < b ? b : a;
+		var b = this.z;
+		var max = a1 < b ? b : a1;
+		var a = this.x;
+		var b = this.y;
+		var a1 = a > b ? b : a;
+		var b = this.z;
+		var min = a1 > b ? b : a1;
+		var h;
+		var s;
+		var l = (max + min) / 2.0;
+		if(max == min) {
+			s = 0.0;
+			h = s;
+		} else {
+			var d = max - min;
+			s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+			if(max == this.x) {
+				h = (this.y - this.z) / d + (this.y < this.z ? 6.0 : 0.0);
+			} else if(max == this.y) {
+				h = (this.z - this.x) / d + 2.0;
+			} else {
+				h = (this.x - this.y) / d + 4.0;
+			}
+			h *= 1.0471975511965976;
+		}
+		var x = h;
+		var y = s;
+		var z = l;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,toColorHSV: function() {
+		var a = this.x;
+		var b = this.y;
+		var a1 = a < b ? b : a;
+		var b = this.z;
+		var max = a1 < b ? b : a1;
+		var a = this.x;
+		var b = this.y;
+		var a1 = a > b ? b : a;
+		var b = this.z;
+		var min = a1 > b ? b : a1;
+		var h;
+		var s;
+		var v = max;
+		if(max == min) {
+			s = 0.0;
+			h = s;
+		} else {
+			var d = max - min;
+			s = d / v;
+			if(max == this.x) {
+				h = (this.y - this.z) / d + (this.y < this.z ? 6.0 : 0.0);
+			} else if(max == this.y) {
+				h = (this.z - this.x) / d + 2.0;
+			} else {
+				h = (this.x - this.y) / d + 4.0;
+			}
+			h *= 1.0471975511965976;
+		}
+		var x = h;
+		var y = s;
+		var z = v;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		return new h3d_VectorImpl(x,y,z);
+	}
+	,__class__: h3d_VectorImpl
+};
 var Main = function() {
 	this.previewSlots = [];
 	this.previewTextures = [];
@@ -5178,7 +6869,60 @@ Main.num = function(v) {
 };
 Main.__super__ = hxd_App;
 Main.prototype = $extend(hxd_App.prototype,{
-	init: function() {
+	resetView: function() {
+		var _this = this.s3d.camera.pos;
+		var v = Main.CAM_POS;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		var _this = this.s3d.camera.target;
+		var v = Main.CAM_TARGET;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		this.cam.loadFromCamera(true);
+	}
+	,frameView: function() {
+		var b = new h3d_col_Bounds();
+		b.xMin = 1e20;
+		b.xMax = -1e20;
+		b.yMin = 1e20;
+		b.yMax = -1e20;
+		b.zMin = 1e20;
+		b.zMax = -1e20;
+		var _g = 0;
+		var _g1 = this.objects;
+		while(_g < _g1.length) {
+			var so = _g1[_g];
+			++_g;
+			if((so.root.flags & 2) != 0 && (this.selected == null || so == this.selected)) {
+				var b1 = so.root.getBounds();
+				if(b1.xMin < b.xMin) {
+					b.xMin = b1.xMin;
+				}
+				if(b1.xMax > b.xMax) {
+					b.xMax = b1.xMax;
+				}
+				if(b1.yMin < b.yMin) {
+					b.yMin = b1.yMin;
+				}
+				if(b1.yMax > b.yMax) {
+					b.yMax = b1.yMax;
+				}
+				if(b1.zMin < b.zMin) {
+					b.zMin = b1.zMin;
+				}
+				if(b1.zMax > b.zMax) {
+					b.zMax = b1.zMax;
+				}
+			}
+		}
+		if(b.xMax < b.xMin || b.yMax < b.yMin || b.zMax < b.zMin) {
+			return;
+		}
+		this.cam.frameBounds(b);
+	}
+	,init: function() {
 		this.engine.backgroundColor = -14667748;
 		this.renderer = js_Boot.__cast(this.s3d.renderer , h3d_scene_pbr_Renderer);
 		this.rebuildSky();
@@ -5221,39 +6965,17 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.sun.shadows.bias = 0.004;
 		this.s3d.camera.fovY = 32;
 		var _this = this.s3d.camera.pos;
-		var x = 0;
-		var y = -30;
-		var z = 92;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		_this.x = x;
-		_this.y = y;
-		_this.z = z;
+		var v = Main.CAM_POS;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
 		var _this = this.s3d.camera.target;
-		var x = 0;
-		var y = 0;
-		var z = 0;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		_this.x = x;
-		_this.y = y;
-		_this.z = z;
-		var ctrl = new h3d_scene_OrbitCameraController(null,this.s3d);
-		ctrl.loadFromCamera();
+		var v = Main.CAM_TARGET;
+		_this.x = v.x;
+		_this.y = v.y;
+		_this.z = v.z;
+		this.cam = new EditorCamera(this.s3d);
+		this.cam.loadFromCamera();
 		this.buildUI();
 		hxd_Window.getInstance().addDragAndDropTarget($bind(this,this.onDrop));
 		this.parseArgs();
@@ -5613,7 +7335,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 				root.playAnimation(lib.loadAnimation());
 			} catch( _g ) {
 				var e = haxe_Exception.caught(_g).unwrap();
-				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 310, className : "Main", methodName : "instantiate"});
+				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 333, className : "Main", methodName : "instantiate"});
 			}
 		}
 		return root;
@@ -5742,7 +7464,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 			} catch( _g4 ) {
 				var e = haxe_Exception.caught(_g4).unwrap();
 				report.push(f.name + ": FAILED " + Std.string(e));
-				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 384, className : "Main", methodName : "importFiles"});
+				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 407, className : "Main", methodName : "importFiles"});
 			}
 		}
 		if(last != null) {
@@ -6237,7 +7959,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.updateModeText();
 		var help = new h2d_Text(font,this.ui);
 		help.set_textColor(12303291);
-		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\r\n[H] hide UI  [Space] pause  [I] import FBX  [Del] delete\r\nmouse: orbit / pan / zoom");
+		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\r\n[H] hide UI  [Space] pause  [I] import FBX  [Del] delete\r\ncamera: Alt+drag orbit, Alt+Shift+drag pan, Alt+Ctrl+drag zoom\r\n  (or MMB / RMB); wheel/pinch zoom, Shift+wheel pan, Alt+wheel orbit\r\n  arrows orbit, Shift+arrows pan, PgUp/PgDn zoom, [F] frame, [Home] reset");
 		var row = new h2d_Flow(this.ui);
 		row.set_horizontalSpacing(6);
 		this.addButton("Reload textures [R]",$bind(this,this.reloadTextures),row);
@@ -6849,6 +8571,10 @@ Main.prototype = $extend(hxd_App.prototype,{
 			this.setUIVisible(!this.leftRoot.visible);
 		} else if(hxd_Key.isPressed(73)) {
 			this.browseImport();
+		} else if(hxd_Key.isPressed(70)) {
+			this.frameView();
+		} else if(hxd_Key.isPressed(36)) {
+			this.resetView();
 		} else if(hxd_Key.isPressed(46) && this.selected != null) {
 			this.removeObject(this.selected);
 		} else if(hxd_Key.isPressed(32)) {
@@ -31732,502 +33458,6 @@ h3d_Quat.prototype = {
 		}
 	}
 	,__class__: h3d_Quat
-};
-var h3d_VectorImpl = function(x,y,z) {
-	if(z == null) {
-		z = 0.;
-	}
-	if(y == null) {
-		y = 0.;
-	}
-	if(x == null) {
-		x = 0.;
-	}
-	this.x = x;
-	this.y = y;
-	this.z = z;
-};
-$hxClasses["h3d.VectorImpl"] = h3d_VectorImpl;
-h3d_VectorImpl.__name__ = "h3d.VectorImpl";
-h3d_VectorImpl.prototype = {
-	distance: function(v) {
-		var dx = v.x - this.x;
-		var dy = v.y - this.y;
-		var dz = v.z - this.z;
-		return Math.sqrt(dx * dx + dy * dy + dz * dz);
-	}
-	,distanceSq: function(v) {
-		var dx = v.x - this.x;
-		var dy = v.y - this.y;
-		var dz = v.z - this.z;
-		return dx * dx + dy * dy + dz * dz;
-	}
-	,sub: function(v) {
-		var x = this.x - v.x;
-		var y = this.y - v.y;
-		var z = this.z - v.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,add: function(v) {
-		var x = this.x + v.x;
-		var y = this.y + v.y;
-		var z = this.z + v.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,scaled: function(v) {
-		var x = this.x * v;
-		var y = this.y * v;
-		var z = this.z * v;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,equals: function(v) {
-		if(this.x == v.x && this.y == v.y) {
-			return this.z == v.z;
-		} else {
-			return false;
-		}
-	}
-	,cross: function(v) {
-		var x = this.y * v.z - this.z * v.y;
-		var y = this.z * v.x - this.x * v.z;
-		var z = this.x * v.y - this.y * v.x;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,dot: function(v) {
-		return this.x * v.x + this.y * v.y + this.z * v.z;
-	}
-	,lengthSq: function() {
-		return this.x * this.x + this.y * this.y + this.z * this.z;
-	}
-	,length: function() {
-		return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
-	}
-	,normalize: function() {
-		var k = this.x * this.x + this.y * this.y + this.z * this.z;
-		if(k < 1e-20) {
-			k = 0;
-		} else {
-			k = 1. / Math.sqrt(k);
-		}
-		this.x *= k;
-		this.y *= k;
-		this.z *= k;
-	}
-	,normalized: function() {
-		var k = this.x * this.x + this.y * this.y + this.z * this.z;
-		if(k < 1e-20) {
-			k = 0;
-		} else {
-			k = 1. / Math.sqrt(k);
-		}
-		var x = this.x * k;
-		var y = this.y * k;
-		var z = this.z * k;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,packNormal: function() {
-		this.x = this.x * 0.5 + 0.5;
-		this.y = this.y * 0.5 + 0.5;
-		this.z = this.z * 0.5 + 0.5;
-	}
-	,unpackNormal: function() {
-		this.x = this.x * 2.0 - 1.0;
-		this.y = this.y * 2.0 - 1.0;
-		this.z = this.z * 2.0 - 1.0;
-	}
-	,normalStrength: function(strength) {
-		var k = 1.0 / strength;
-		this.x *= k;
-		this.y *= k;
-		var k = this.x * this.x + this.y * this.y + this.z * this.z;
-		if(k < 1e-20) {
-			k = 0;
-		} else {
-			k = 1. / Math.sqrt(k);
-		}
-		this.x *= k;
-		this.y *= k;
-		this.z *= k;
-	}
-	,set: function(x,y,z) {
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		this.x = x;
-		this.y = y;
-		this.z = z;
-	}
-	,load: function(v) {
-		this.x = v.x;
-		this.y = v.y;
-		this.z = v.z;
-	}
-	,scale: function(f) {
-		this.x *= f;
-		this.y *= f;
-		this.z *= f;
-	}
-	,lerp: function(v1,v2,k) {
-		var a = v1.x;
-		this.x = a + k * (v2.x - a);
-		var a = v1.y;
-		this.y = a + k * (v2.y - a);
-		var a = v1.z;
-		this.z = a + k * (v2.z - a);
-	}
-	,min: function(v) {
-		var a = this.x;
-		var b = v.x;
-		this.x = a > b ? b : a;
-		var a = this.y;
-		var b = v.y;
-		this.y = a > b ? b : a;
-		var a = this.z;
-		var b = v.z;
-		this.z = a > b ? b : a;
-	}
-	,max: function(v) {
-		var a = this.x;
-		var b = v.x;
-		this.x = a < b ? b : a;
-		var a = this.y;
-		var b = v.y;
-		this.y = a < b ? b : a;
-		var a = this.z;
-		var b = v.z;
-		this.z = a < b ? b : a;
-	}
-	,transform: function(m) {
-		var px = this.x * m._11 + this.y * m._21 + this.z * m._31 + m._41;
-		var py = this.x * m._12 + this.y * m._22 + this.z * m._32 + m._42;
-		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33 + m._43;
-		this.x = px;
-		this.y = py;
-		this.z = pz;
-	}
-	,transformed: function(m) {
-		var px = this.x * m._11 + this.y * m._21 + this.z * m._31 + m._41;
-		var py = this.x * m._12 + this.y * m._22 + this.z * m._32 + m._42;
-		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33 + m._43;
-		var x = px;
-		var y = py;
-		var z = pz;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,transform3x3: function(m) {
-		var px = this.x * m._11 + this.y * m._21 + this.z * m._31;
-		var py = this.x * m._12 + this.y * m._22 + this.z * m._32;
-		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33;
-		this.x = px;
-		this.y = py;
-		this.z = pz;
-	}
-	,transformed3x3: function(m) {
-		var px = this.x * m._11 + this.y * m._21 + this.z * m._31;
-		var py = this.x * m._12 + this.y * m._22 + this.z * m._32;
-		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33;
-		var x = px;
-		var y = py;
-		var z = pz;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,clone: function() {
-		var x = this.x;
-		var y = this.y;
-		var z = this.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,toVector4: function() {
-		var x = this.x;
-		var y = this.y;
-		var z = this.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_Vector4Impl(x,y,z,1.);
-	}
-	,to2D: function() {
-		var x = this.x;
-		var y = this.y;
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h2d_col_PointImpl(x,y);
-	}
-	,toString: function() {
-		return "{" + hxd_Math.fmt(this.x) + "," + hxd_Math.fmt(this.y) + "," + hxd_Math.fmt(this.z) + "}";
-	}
-	,reflect: function(n) {
-		var k = 2 * (this.x * n.x + this.y * n.y + this.z * n.z);
-		var x = this.x - k * n.x;
-		var y = this.y - k * n.y;
-		var z = this.z - k * n.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,project: function(m) {
-		var px = this.x * m._11 + this.y * m._21 + this.z * m._31 + m._41;
-		var py = this.x * m._12 + this.y * m._22 + this.z * m._32 + m._42;
-		var pz = this.x * m._13 + this.y * m._23 + this.z * m._33 + m._43;
-		var iw = 1 / (this.x * m._14 + this.y * m._24 + this.z * m._34 + m._44);
-		this.x = px * iw;
-		this.y = py * iw;
-		this.z = pz * iw;
-	}
-	,get_r: function() {
-		return this.x;
-	}
-	,get_g: function() {
-		return this.y;
-	}
-	,get_b: function() {
-		return this.z;
-	}
-	,set_r: function(v) {
-		return this.x = v;
-	}
-	,set_g: function(v) {
-		return this.y = v;
-	}
-	,set_b: function(v) {
-		return this.z = v;
-	}
-	,setColor: function(c) {
-		this.x = (c >> 16 & 255) / 255;
-		this.y = (c >> 8 & 255) / 255;
-		this.z = (c & 255) / 255;
-	}
-	,makeColor: function(hue,saturation,brightness) {
-		if(brightness == null) {
-			brightness = 0.5;
-		}
-		if(saturation == null) {
-			saturation = 1.;
-		}
-		var r = hue % 6.2831853071795862;
-		hue = r >= 0 ? r : r + 6.2831853071795862;
-		var f = 2 * brightness - 1;
-		var c = (1 - (f < 0 ? -f : f)) * saturation;
-		var f = hue * 3 / 3.14159265358979323 % 2. - 1;
-		var x = c * (1 - (f < 0 ? -f : f));
-		var m = brightness - c / 2;
-		if(hue < 1.0471975511965976) {
-			this.x = c;
-			this.y = x;
-			this.z = 0;
-		} else if(hue < 2.0943951023931953) {
-			this.x = x;
-			this.y = c;
-			this.z = 0;
-		} else if(hue < 3.14159265358979323) {
-			this.x = 0;
-			this.y = c;
-			this.z = x;
-		} else if(hue < 4.1887902047863905) {
-			this.x = 0;
-			this.y = x;
-			this.z = c;
-		} else if(hue < 5.2359877559829888) {
-			this.x = x;
-			this.y = 0;
-			this.z = c;
-		} else {
-			this.x = c;
-			this.y = 0;
-			this.z = x;
-		}
-		this.x += m;
-		this.y += m;
-		this.z += m;
-	}
-	,toColor: function() {
-		var f = this.x;
-		var f1 = this.y;
-		var f2 = this.z;
-		return -16777216 | ((f < 0. ? 0. : f > 1. ? 1. : f) * 255 + 0.499 | 0) << 16 | ((f1 < 0. ? 0. : f1 > 1. ? 1. : f1) * 255 + 0.499 | 0) << 8 | ((f2 < 0. ? 0. : f2 > 1. ? 1. : f2) * 255 + 0.499 | 0);
-	}
-	,toColorHSL: function() {
-		var a = this.x;
-		var b = this.y;
-		var a1 = a < b ? b : a;
-		var b = this.z;
-		var max = a1 < b ? b : a1;
-		var a = this.x;
-		var b = this.y;
-		var a1 = a > b ? b : a;
-		var b = this.z;
-		var min = a1 > b ? b : a1;
-		var h;
-		var s;
-		var l = (max + min) / 2.0;
-		if(max == min) {
-			s = 0.0;
-			h = s;
-		} else {
-			var d = max - min;
-			s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-			if(max == this.x) {
-				h = (this.y - this.z) / d + (this.y < this.z ? 6.0 : 0.0);
-			} else if(max == this.y) {
-				h = (this.z - this.x) / d + 2.0;
-			} else {
-				h = (this.x - this.y) / d + 4.0;
-			}
-			h *= 1.0471975511965976;
-		}
-		var x = h;
-		var y = s;
-		var z = l;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,toColorHSV: function() {
-		var a = this.x;
-		var b = this.y;
-		var a1 = a < b ? b : a;
-		var b = this.z;
-		var max = a1 < b ? b : a1;
-		var a = this.x;
-		var b = this.y;
-		var a1 = a > b ? b : a;
-		var b = this.z;
-		var min = a1 > b ? b : a1;
-		var h;
-		var s;
-		var v = max;
-		if(max == min) {
-			s = 0.0;
-			h = s;
-		} else {
-			var d = max - min;
-			s = d / v;
-			if(max == this.x) {
-				h = (this.y - this.z) / d + (this.y < this.z ? 6.0 : 0.0);
-			} else if(max == this.y) {
-				h = (this.z - this.x) / d + 2.0;
-			} else {
-				h = (this.x - this.y) / d + 4.0;
-			}
-			h *= 1.0471975511965976;
-		}
-		var x = h;
-		var y = s;
-		var z = v;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,__class__: h3d_VectorImpl
 };
 var h3d_Vector = {};
 h3d_Vector._new = function(x,y,z) {
@@ -71635,867 +72865,6 @@ h3d_scene_Box.prototype = $extend(h3d_scene_Graphics.prototype,{
 		h3d_scene_Graphics.prototype.sync.call(this,ctx);
 	}
 	,__class__: h3d_scene_Box
-});
-var h3d_scene_CameraController = function(distance,parent) {
-	var x = 0;
-	var y = 0;
-	var z = 0;
-	var w = 0;
-	if(w == null) {
-		w = 1.;
-	}
-	if(z == null) {
-		z = 0.;
-	}
-	if(y == null) {
-		y = 0.;
-	}
-	if(x == null) {
-		x = 0.;
-	}
-	this.targetOffset = new h3d_Vector4Impl(x,y,z,w);
-	var x = 0.4;
-	var y = Math.PI / 4;
-	var z = Math.PI * 5 / 13;
-	if(z == null) {
-		z = 0.;
-	}
-	if(y == null) {
-		y = 0.;
-	}
-	if(x == null) {
-		x = 0.;
-	}
-	this.targetPos = new h3d_VectorImpl(x,y,z);
-	this.curOffset = new h3d_Vector4Impl(0.,0.,0.,1.);
-	this.curPos = new h3d_VectorImpl(0.,0.,0.);
-	this.moveY = 0.;
-	this.moveX = 0.;
-	this.absStartMouseY = 0;
-	this.absStartMouseX = 0;
-	this.pushStartY = 0.;
-	this.pushStartX = 0.;
-	this.pushY = 0.;
-	this.pushX = 0.;
-	this.pushing = -1;
-	this.moveSpeed = 1.0;
-	this.wantedFOV = 60.0;
-	this.lockZPlanes = false;
-	this.smooth = 0.6;
-	this.panSpeed = 1.;
-	this.rotateSpeed = 1.;
-	this.friction = 0.4;
-	this.zoomAmount = 1.15;
-	this.enableZoom = true;
-	this.maxDistance = 1e20;
-	this.minDistance = 0.1;
-	h3d_scene_Object.call(this,parent);
-	this.set(distance);
-	var _this = this.curPos;
-	var v = this.targetPos;
-	_this.x = v.x;
-	_this.y = v.y;
-	_this.z = v.z;
-	var _this = this.curOffset;
-	var v = this.targetOffset;
-	_this.x = v.x;
-	_this.y = v.y;
-	_this.z = v.z;
-	_this.w = v.w;
-};
-$hxClasses["h3d.scene.CameraController"] = h3d_scene_CameraController;
-h3d_scene_CameraController.__name__ = "h3d.scene.CameraController";
-h3d_scene_CameraController.getCameraControllersClass = function() {
-	return [h3d_scene_OrbitCameraController,h3d_scene_FPSCameraController];
-};
-h3d_scene_CameraController.getCameraControllerClassIdx = function(ctrl) {
-	return h3d_scene_CameraController.getCameraControllersClass().indexOf(js_Boot.getClass(ctrl));
-};
-h3d_scene_CameraController.__super__ = h3d_scene_Object;
-h3d_scene_CameraController.prototype = $extend(h3d_scene_Object.prototype,{
-	get_distance: function() {
-		return this.curPos.x / this.curOffset.w;
-	}
-	,get_targetDistance: function() {
-		return this.targetPos.x / this.targetOffset.w;
-	}
-	,get_theta: function() {
-		return this.curPos.y;
-	}
-	,get_phi: function() {
-		return this.curPos.z;
-	}
-	,get_fovY: function() {
-		return this.curOffset.w;
-	}
-	,get_target: function() {
-		var _this = this.curOffset;
-		var x = _this.x;
-		var y = _this.y;
-		var z = _this.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		return new h3d_VectorImpl(x,y,z);
-	}
-	,onAdd: function() {
-		h3d_scene_Object.prototype.onAdd.call(this);
-		this.scene = this.getScene();
-		this.scene.addEventListener($bind(this,this.onEvent));
-		if(this.curOffset.w == 0) {
-			this.curPos.x *= this.scene.camera.fovY;
-		}
-		this.curOffset.w = this.scene.camera.fovY;
-		var _this = this.targetPos;
-		var v = this.curPos;
-		_this.x = v.x;
-		_this.y = v.y;
-		_this.z = v.z;
-		var _this = this.targetOffset;
-		var v = this.curOffset;
-		_this.x = v.x;
-		_this.y = v.y;
-		_this.z = v.z;
-		_this.w = v.w;
-	}
-	,onRemove: function() {
-		h3d_scene_Object.prototype.onRemove.call(this);
-		this.scene.removeEventListener($bind(this,this.onEvent));
-		this.scene = null;
-	}
-	,sync: function(ctx) {
-		if(ctx.scene.renderer.renderMode == h3d_scene_RenderMode.LightProbe) {
-			return;
-		}
-		if(!ctx.visibleFlag && (this.flags & 64) == 0) {
-			h3d_scene_Object.prototype.sync.call(this,ctx);
-			return;
-		}
-		if(this.moveX != 0) {
-			this.targetPos.y += this.moveX * 0.003 * this.rotateSpeed;
-			this.moveX *= 1 - this.friction;
-			if(Math.abs(this.moveX) < 1) {
-				this.moveX = 0;
-			}
-		}
-		if(this.moveY != 0) {
-			this.targetPos.z -= this.moveY * 0.003 * this.rotateSpeed;
-			var E = 2e-5;
-			var bound = Math.PI - E;
-			if(this.targetPos.z < E) {
-				this.targetPos.z = E;
-			}
-			if(this.targetPos.z > bound) {
-				this.targetPos.z = bound;
-			}
-			this.moveY *= 1 - this.friction;
-			if(Math.abs(this.moveY) < 1) {
-				this.moveY = 0;
-			}
-		}
-		var b = 1 - Math.pow(this.smooth,ctx.elapsedTime * 60);
-		var dt = 1 > b ? b : 1;
-		var _this = this.curOffset;
-		var v1 = this.curOffset;
-		var v2 = this.targetOffset;
-		var a = v1.x;
-		_this.x = a + dt * (v2.x - a);
-		var a = v1.y;
-		_this.y = a + dt * (v2.y - a);
-		var a = v1.z;
-		_this.z = a + dt * (v2.z - a);
-		var a = v1.w;
-		_this.w = a + dt * (v2.w - a);
-		var _this = this.curPos;
-		var v1 = this.curPos;
-		var v2 = this.targetPos;
-		var a = v1.x;
-		_this.x = a + dt * (v2.x - a);
-		var a = v1.y;
-		_this.y = a + dt * (v2.y - a);
-		var a = v1.z;
-		_this.z = a + dt * (v2.z - a);
-		this.syncCamera();
-		h3d_scene_Object.prototype.sync.call(this,ctx);
-	}
-	,set: function(distance,theta,phi,target,fovY) {
-		if(theta != null) {
-			this.targetPos.y = theta;
-		}
-		if(phi != null) {
-			this.targetPos.z = phi;
-		}
-		if(target != null) {
-			var _this = this.targetOffset;
-			var x = target.x;
-			var y = target.y;
-			var z = target.z;
-			var w = this.targetOffset.w;
-			if(w == null) {
-				w = 1.;
-			}
-			if(z == null) {
-				z = 0.;
-			}
-			if(y == null) {
-				y = 0.;
-			}
-			if(x == null) {
-				x = 0.;
-			}
-			_this.x = x;
-			_this.y = y;
-			_this.z = z;
-			_this.w = w;
-		}
-		if(fovY != null) {
-			this.targetOffset.w = fovY;
-		}
-		if(distance != null) {
-			this.targetPos.x = distance * (this.targetOffset.w == 0 ? 1 : this.targetOffset.w);
-		}
-	}
-	,loadFromCamera: function(animate) {
-		if(animate == null) {
-			animate = false;
-		}
-		var scene = this.scene == null ? this.getScene() : this.scene;
-		if(scene == null) {
-			throw haxe_Exception.thrown("Not in scene");
-		}
-		var _this = this.targetOffset;
-		var x = scene.camera.target.x;
-		var y = scene.camera.target.y;
-		var z = scene.camera.target.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		_this.x = x;
-		_this.y = y;
-		_this.z = z;
-		_this.w = 1.;
-		this.targetOffset.w = scene.camera.fovY;
-		var this1 = scene.camera.pos;
-		var v = scene.camera.target;
-		var x = this1.x - v.x;
-		var y = this1.y - v.y;
-		var z = this1.z - v.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var _this_x = x1;
-		var _this_y = y1;
-		var _this_z = z1;
-		var r = Math.sqrt(_this_x * _this_x + _this_y * _this_y + _this_z * _this_z);
-		var _this = this.targetPos;
-		var x = r;
-		var y = Math.atan2(_this_y,_this_x);
-		var z = Math.acos(_this_z / r);
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		_this.x = x;
-		_this.y = y;
-		_this.z = z;
-		this.targetPos.x *= this.targetOffset.w;
-		this.curOffset.w = scene.camera.fovY;
-		if(!animate) {
-			this.toTarget();
-		} else {
-			this.syncCamera();
-		}
-	}
-	,initFromScene: function() {
-		var scene = this.getScene();
-		if(scene == null) {
-			throw haxe_Exception.thrown("Not in scene");
-		}
-		var bounds = scene.getBounds();
-		var x = (bounds.xMin + bounds.xMax) * 0.5;
-		var y = (bounds.yMin + bounds.yMax) * 0.5;
-		var z = (bounds.zMin + bounds.zMax) * 0.5;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var center_x = x1;
-		var center_y = y1;
-		var center_z = z1;
-		var _this = scene.camera.target;
-		var x = center_x;
-		var y = center_y;
-		var z = center_z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var v_x = x1;
-		var v_y = y1;
-		var v_z = z1;
-		_this.x = v_x;
-		_this.y = v_y;
-		_this.z = v_z;
-		var x = bounds.xMax;
-		var y = bounds.yMax;
-		var z = bounds.zMax;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var this_x = x1;
-		var this_y = y1;
-		var this_z = z1;
-		var x = this_x - center_x;
-		var y = this_y - center_y;
-		var z = this_z - center_z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var d = new h3d_VectorImpl(x,y,z);
-		d.x *= 5;
-		d.y *= 5;
-		d.z *= 5;
-		d.z *= 0.5;
-		var x = d.x + center_x;
-		var y = d.y + center_y;
-		var z = d.z + center_z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		d = new h3d_VectorImpl(x,y,z);
-		var _this = scene.camera.pos;
-		var x = d.x;
-		var y = d.y;
-		var z = d.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var v_x = x1;
-		var v_y = y1;
-		var v_z = z1;
-		_this.x = v_x;
-		_this.y = v_y;
-		_this.z = v_z;
-		this.loadFromCamera();
-	}
-	,toTarget: function() {
-		var _this = this.curPos;
-		var v = this.targetPos;
-		_this.x = v.x;
-		_this.y = v.y;
-		_this.z = v.z;
-		var _this = this.curOffset;
-		var v = this.targetOffset;
-		_this.x = v.x;
-		_this.y = v.y;
-		_this.z = v.z;
-		_this.w = v.w;
-		this.syncCamera();
-	}
-	,fov: function(delta) {
-		this.targetOffset.w += delta;
-		if(this.targetOffset.w >= 179) {
-			this.targetOffset.w = 179;
-		}
-		if(this.targetOffset.w < 1) {
-			this.targetOffset.w = 1;
-		}
-	}
-	,offset: function(pt) {
-		this.targetOffset.x -= pt.x;
-		this.targetOffset.y -= pt.y;
-		this.targetOffset.z -= pt.z;
-	}
-	,pan: function(dx,dy,dz) {
-		if(dz == null) {
-			dz = 0.;
-		}
-		var x = dx;
-		var y = dy;
-		var z = dz;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		var w = 1.;
-		if(w == null) {
-			w = 1.;
-		}
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var _this_x = x1;
-		var _this_y = y1;
-		var _this_z = z1;
-		var _this_w = w;
-		this.scene.camera.update();
-		var m = this.scene.camera.getInverseView();
-		var px = _this_x * m._11 + _this_y * m._21 + _this_z * m._31;
-		var py = _this_x * m._12 + _this_y * m._22 + _this_z * m._32;
-		var pz = _this_x * m._13 + _this_y * m._23 + _this_z * m._33;
-		_this_x = px;
-		_this_y = py;
-		_this_z = pz;
-		_this_w = 0;
-		var this1 = this.targetOffset;
-		var x = this1.x + _this_x;
-		var y = this1.y + _this_y;
-		var z = this1.z + _this_z;
-		var w = this1.w + _this_w;
-		if(w == null) {
-			w = 1.;
-		}
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		this.targetOffset = new h3d_Vector4Impl(x,y,z,w);
-	}
-	,rot: function(dx,dy) {
-		this.moveX += dx;
-		this.moveY += dy;
-	}
-	,zoom: function(delta) {
-		if(this.enableZoom) {
-			var dist = this.targetPos.x / this.targetOffset.w;
-			if(dist > this.minDistance && delta < 0 || dist < this.maxDistance && delta > 0) {
-				this.targetPos.x *= Math.pow(this.zoomAmount,delta);
-				var expectedDist = this.targetPos.x / this.targetOffset.w;
-				if(expectedDist < this.minDistance) {
-					this.targetPos.x = this.minDistance * this.targetOffset.w;
-				}
-				if(expectedDist > this.maxDistance) {
-					this.targetPos.x = this.maxDistance * this.targetOffset.w;
-				}
-			}
-		} else {
-			this.pan(0.0,0.0,-this.panSpeed * delta);
-		}
-	}
-	,syncCamera: function() {
-		var cam = this.getScene().camera;
-		var distance = this.curPos.x / this.curOffset.w;
-		var _this = cam.target;
-		var _this1 = this.curOffset;
-		var x = _this1.x;
-		var y = _this1.y;
-		var z = _this1.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var v_x = x1;
-		var v_y = y1;
-		var v_z = z1;
-		_this.x = v_x;
-		_this.y = v_y;
-		_this.z = v_z;
-		var _this = cam.pos;
-		var x = distance * Math.cos(this.curPos.y) * Math.sin(this.curPos.z) + cam.target.x;
-		var y = distance * Math.sin(this.curPos.y) * Math.sin(this.curPos.z) + cam.target.y;
-		var z = distance * Math.cos(this.curPos.z) + cam.target.z;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		_this.x = x;
-		_this.y = y;
-		_this.z = z;
-		if(!this.lockZPlanes) {
-			cam.zNear = Math.max(distance * 0.01,0.1);
-			cam.zFar = Math.max(distance * 100,1000);
-		}
-		cam.fovY = this.curOffset.w;
-		cam.update();
-	}
-	,onEvent: function(e) {
-		var p = this;
-		while(p != null) {
-			if((p.flags & 2) == 0) {
-				e.propagate = true;
-				return;
-			}
-			p = p.parent;
-		}
-		this.onCustomEvent(e);
-		if(e.propagate == false) {
-			return;
-		}
-		this.onEventInternal(e);
-	}
-	,onEventInternal: function(e) {
-	}
-	,onCustomEvent: function(e) {
-	}
-	,onClick: function(e) {
-	}
-	,__class__: h3d_scene_CameraController
-});
-var h3d_scene_OrbitCameraController = function(distance,parent) {
-	this.moveCount = 0;
-	h3d_scene_CameraController.call(this,distance,parent);
-	this.name = "OrbitCameraController";
-};
-$hxClasses["h3d.scene.OrbitCameraController"] = h3d_scene_OrbitCameraController;
-h3d_scene_OrbitCameraController.__name__ = "h3d.scene.OrbitCameraController";
-h3d_scene_OrbitCameraController.__super__ = h3d_scene_CameraController;
-h3d_scene_OrbitCameraController.prototype = $extend(h3d_scene_CameraController.prototype,{
-	onEventInternal: function(e) {
-		switch(e.kind._hx_index) {
-		case 0:
-			this.pushing = e.button;
-			if(this.pushing == 0 && hxd_Key.isDown(18)) {
-				this.pushing = 2;
-			}
-			this.pushTime = HxOverrides.now() / 1000;
-			this.pushStartX = this.pushX = e.relX;
-			this.pushStartY = this.pushY = e.relY;
-			var x = this.pushX;
-			var y = this.pushY;
-			if(y == null) {
-				y = 0.;
-			}
-			if(x == null) {
-				x = 0.;
-			}
-			this.startPush = new h2d_col_PointImpl(x,y);
-			this.moveCount = 0;
-			this.scene.events.startCapture($bind(this,this.onEvent));
-			this.scene.window.set_mouseMode(hxd_impl_MouseMode.AbsoluteUnbound(true));
-			break;
-		case 2:
-			var tmp;
-			if(this.moveCount < 10) {
-				var dx = this.pushX - e.relX;
-				var dy = this.pushY - e.relY;
-				tmp = dx * dx + dy * dy > 100000;
-			} else {
-				tmp = false;
-			}
-			if(tmp) {
-				this.pushX = e.relX;
-				this.pushY = e.relY;
-				return;
-			}
-			this.moveCount++;
-			switch(this.pushing) {
-			case 1:
-				var tmp;
-				if(this.startPush != null) {
-					var _this = this.startPush;
-					var x = e.relX;
-					var y = e.relY;
-					if(y == null) {
-						y = 0.;
-					}
-					if(x == null) {
-						x = 0.;
-					}
-					var x1 = x;
-					var y1 = y;
-					if(y1 == null) {
-						y1 = 0.;
-					}
-					if(x1 == null) {
-						x1 = 0.;
-					}
-					var p_x = x1;
-					var p_y = y1;
-					var dx = _this.x - p_x;
-					var dy = _this.y - p_y;
-					tmp = Math.sqrt(dx * dx + dy * dy) > 3;
-				} else {
-					tmp = false;
-				}
-				if(tmp) {
-					var m = 0.001 * this.curPos.x * this.panSpeed / 25;
-					this.pan(-(e.relX - this.pushX) * m,(e.relY - this.pushY) * m);
-				}
-				this.pushX = e.relX;
-				this.pushY = e.relY;
-				break;
-			case 2:
-				this.rot(e.relX - this.pushX,e.relY - this.pushY);
-				this.pushX = e.relX;
-				this.pushY = e.relY;
-				break;
-			default:
-			}
-			break;
-		case 5:
-			this.zoom(e.wheelDelta);
-			break;
-		case 6:
-			hxd_Window.inst.set_mouseMode(hxd_impl_MouseMode.Absolute);
-			break;
-		case 1:case 10:
-			if(this.pushing == e.button || this.pushing == 2) {
-				this.pushing = -1;
-				this.startPush = null;
-				var tmp;
-				if(e.kind == hxd_EventKind.ERelease && HxOverrides.now() / 1000 - this.pushTime < 0.2) {
-					var dx = e.relX - this.pushStartX;
-					var dy = e.relY - this.pushStartY;
-					var dz = 0.;
-					if(dz == null) {
-						dz = 0.;
-					}
-					tmp = Math.sqrt(dx * dx + dy * dy + dz * dz) < 5;
-				} else {
-					tmp = false;
-				}
-				if(tmp) {
-					this.onClick(e);
-				}
-				this.scene.window.set_mouseMode(hxd_impl_MouseMode.Absolute);
-				this.scene.events.stopCapture();
-			}
-			break;
-		default:
-		}
-	}
-	,moveKeys: function() {
-		var x = 0.;
-		var y = 0.;
-		var z = 0.;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var mov_x = x;
-		var mov_y = y;
-		var mov_z = z;
-		if(hxd_Key.isDown(38) || hxd_Key.isDown(90) || hxd_Key.isDown(87)) {
-			++mov_x;
-		}
-		if(hxd_Key.isDown(40) || hxd_Key.isDown(83)) {
-			--mov_x;
-		}
-		if(hxd_Key.isDown(37) || hxd_Key.isDown(81) || hxd_Key.isDown(65)) {
-			--mov_y;
-		}
-		if(hxd_Key.isDown(39) || hxd_Key.isDown(68)) {
-			++mov_y;
-		}
-		if(mov_x == 0 && mov_y == 0) {
-			return;
-		}
-		var x = mov_x * Math.cos(this.curPos.y) + mov_y * Math.cos(Math.PI / 2 + this.curPos.y);
-		var y = mov_x * Math.sin(this.curPos.y) + mov_y * Math.sin(Math.PI / 2 + this.curPos.y);
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z = 0.;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		var dir_x = x1;
-		var dir_y = y1;
-		var dir_z = z;
-		var v = 0.01 * this.moveSpeed * (this.curPos.x / this.curOffset.w + this.scene.camera.zNear);
-		var x = dir_x * v;
-		var y = dir_y * v;
-		var z = dir_z * v;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var delta = new h3d_VectorImpl(x,y,z);
-		this.offset(delta);
-	}
-	,sync: function(ctx) {
-		if(this.pushing == 2 || this.pushing == 1) {
-			this.moveKeys();
-		}
-		var cam = this.getScene().camera;
-		cam.orthoBounds = null;
-		this.curOffset.w = this.wantedFOV;
-		this.targetOffset.w = this.wantedFOV;
-		var old = ctx.elapsedTime;
-		ctx.elapsedTime = hxd_Timer.dt;
-		h3d_scene_CameraController.prototype.sync.call(this,ctx);
-		ctx.elapsedTime = old;
-	}
-	,__class__: h3d_scene_OrbitCameraController
 });
 var h3d_scene_FPSCameraController = function(distance,parent) {
 	this.snapToGround = true;
@@ -154919,6 +155288,40 @@ h3d_shader_pbr_Light.SRC = "HXSMFGgzZC5zaGFkZXIucGJyLkxpZ2h0EwERcGJyTGlnaHREaXJl
 h3d_shader_pbr_Light._MODULE = "h3d.shader.pbr.Light";
 CookieSunShader.SRC = "HXSMD0Nvb2tpZVN1blNoYWRlci4BEXBickxpZ2h0RGlyZWN0aW9uBQsEAAACGXBiclNwZWN1bGFyTGlnaHREaXJlY3Rpb24FCwQAAAMNcGJyTGlnaHRDb2xvcgULBAAABBJwYnJPY2NsdXNpb25GYWN0b3IDBAAABRN0cmFuc2Zvcm1lZFBvc2l0aW9uBQsEAAAGCW9jY2x1c2lvbgMEAAAHCmxpZ2h0Q29sb3IFCwIAAAgPb2NjbHVzaW9uRmFjdG9yAwIAAAkIbGlnaHREaXIFCwIAAAoKbGlnaHRSaWdodAULAgAACwdsaWdodFVwBQsCAAAMBkNPT0tJRQICAAEAAAAAAA0EdGltZQMCAAAOBHRleEEKAgIAAA8EdGV4QgoCAgAAEAR0ZXhDCgICAAARB3RpbGluZ0EDAgAAEgd0aWxpbmdCAwIAABMHdGlsaW5nQwMCAAAUB3Njcm9sbEEFCgIAABUHc2Nyb2xsQgUKAgAAFgdzY3JvbGxDBQoCAAAXBXN3YXlBAwIAABgFc3dheUIDAgAAGQVzd2F5QwMCAAAaBG11bDEDAgAAGwRtdWwyAwIAABwEbXVsMwMCAAAdCW1hdGhTcGVlZAMCAAAeCHNtb290aExvAwIAAB8Ic21vb3RoSGkDAgAAIAtzaGFkb3dGbG9vcgMCAAAhDmNvb2tpZVN0cmVuZ3RoAwIAACIXY2xvc2VzdFBvaW50TGluZVRvUG9pbnQOBgAAIxVjbG9zZXN0UG9pbnRMaW5lVG9SYXkOBgAAJAp0cmFjZVBsYW5lDgYAACUXY2xvc2VzdFBvaW50T25SZWN0YW5nbGUOBgAAJhNwb2ludExpZ2h0SW50ZW5zaXR5DgYAACcSc3BvdExpZ2h0SW50ZW5zaXR5DgYAACgXcmVjdGFuZ2xlTGlnaHRJbnRlbnNpdHkOBgAAKRNjYXBzdWxlTGlnaHREaWZmdXNlDgYAACoXY2Fwc3VsZUxpZ2h0U3BlY3VsYXJEaXIOBgAAKxVyZWN0YW5nbGVMaWdodERpZmZ1c2UOBgAALBlyZWN0YW5nbGVMaWdodFNwZWN1bGFyRGlyDgYAAC0Gd2FuZGVyDgYAAC4IZnJhZ21lbnQOBgAADQMiAy8CbDAFCwQAADACbDEFCwQAADEBcAULBAAABQsFAwgyA2wwMQULBAAABgMCMAULAi8FCwULAAgzAXQDBAAABgIJAx4OAgYDAjEFCwIvBQsFCwIyBQsDCQMeDgICMgULAjIFCwMDAA0GAAIvBQsGAQkDNg4BAjMDAwIyBQsFCwULAAADIwM0AmwwBQsEAAA1AmwxBQsEAAA2AXIFCwQAAAULBQUINwNsMDEFCwQAAAYDAjUFCwI0BQsFCwAIOAFhAwQAAAkDHg4CAjcFCwI3BQsDAAg5AWIDBAAACQMeDgICNgULAjcFCwMACDoBdAMEAAAJAzYOAQYCCQMeDgICNAULBgMGAQI5AwI2BQsFCwI3BQsFCwMEBgMCOAMGAQI5AwI5AwMDAwMDAA0GAAI0BQsGAQI6AwI3BQsFCwULAAADJAQ7CXJheU9yaWdpbgULBAAAPAxyYXlEaXJlY3Rpb24FCwQAAD0LcGxhbmVPcmlnaW4FCwQAAD4LcGxhbmVOb3JtYWwFCwQAAAULBQIIPw9kaXN0YW5jZVRvUGxhbmUDBAAACQMeDgICPgULBgIEBgMCPQULAjsFCwULBQsJAx4OAgI+BQsCPAULAwULAwANBgACOwULBgECPAULAj8DBQsFCwAAAyUHQAZjZW50ZXIFCwQAAEEGbm9ybWFsBQsEAABCBXJpZ2h0BQsEAABDAnVwBQsEAABECGhhbGZTaXplBQoEAABFCXJheU9yaWdpbgULBAAARgxyYXlEaXJlY3Rpb24FCwQAAAULBQIIRwFwBQsEAAAGAwkCJA4EAkUFCwJGBQsCQAULAkEFCwULAkAFCwULAA0GAAYAAkAFCwYBCQMXDgMJAx4OAgJHBQsCQgULAwcDCgJEBQoAAAMDCgJEBQoAAAMDAkIFCwULBQsGAQkDFw4DCQMeDgICRwULAkMFCwMHAwoCRAUKBAADAwoCRAUKBAADAwJDBQsFCwULAAADJgNIBWRlbHRhBQsEAABJBHNpemUDBAAASglpbnZSYW5nZTQDBAAAAwUGCEsEZGlzdAMEAAAJAx4OAgJIBQsCSAULAwAITAdmYWxsb2ZmAwQAAAkDNg4BBgMBAwAAAAAAAPA/AwYBBgECSwMCSwMDAkoDAwMDAAsGBwJJAwEDAAAAAAAAAAADAgUCBgQCSwMJAxYOAgQGAwkDDQ4BAksDAwJJAwMDAQMAAAAAAAAAAAMDAwaBAksDAksDAwAAAAaBAkwDAkwDAwaBAkwDBgIBAwAAAAAAAPA/AwQGAAJLAwEDAAAAAAAA8D8DAwMDAw0CTAMAAAMnBk0FZGVsdGEFCwQAAE4IbGlnaHREaXIFCwQAAE8FcmFuZ2UDBAAAUAlpbnZSYW5nZTQDBAAAUQxhbmdsZUZhbGxPZmYDBAAAUgVhbmdsZQMEAAAFCgUJCFMEZGlzdAMEAAAJAx4OAgJNBQsCTQULAwAIVAdmYWxsb2ZmAwQAAAkDNg4BBgMBAwAAAAAAAPA/AwYBBgECUwMCUwMDAlADAwMDAAsGBwJPAwEDAAAAAAAAAAADAgUCBgQCUwMJAxYOAgQGAwkDDQ4BAlMDAwJPAwMDAQMAAAAAAAAAAAMDAwaBAlMDAlMDAwAAAAaBAlQDAlQDAwaBAlQDBgIBAwAAAAAAAPA/AwQGAAJTAwEDAAAAAAAA8D8DAwMDAwhVBXRoZXRhAwQAAAkDHg4CCQMgDgECTQULBQsHAwJOBQsFCwMACFYHZXBzaWxvbgMEAAAGAwJRAwJSAwMACFcMYW5nbGVGYWxsb2ZmAwQAAAkDFw4DBgIEBgMCVQMCUgMDAwJWAwMBAwAAAAAAAAAAAwEDAAAAAAAA8D8DAwANCQMpDgICVAMCVwMFCgAAAygFWAVkZWx0YQULBAAAWQhsaWdodERpcgULBAAAWgVyaWdodAULBAAAWwJ1cAULBAAAXAZhbmdsZXMFDAQAAAMFDQhdB2Vwc2lsb24DBAAAAQPxaOOItfjkPgMACF4LaW52TGlnaHREaXIFCwQAAAcDAlkFCwULAAhfCXh5RXBzaWxvbgMEAAAGAAYDCgJcBQwEAAMKAlwFDAAAAwMCXQMDAAhgCnh5TGlnaHREaXIFCwQAAAYDAl4FCwYBCQMeDgICXgULAlsFCwMCWwULBQsFCwAIYQd4eURlbHRhBQsEAAAGAwJYBQsGAQkDHg4CAlgFCwJbBQsDAlsFCwULBQsACGIHeHlUaGV0YQMEAAAJAx4OAgkDIA4BAmEFCwULCQMgDgECYAULBQsDAAhjEWhvcml6b250YWxGYWxsb2ZmAwQAAAkDNg4BBgIEBgMCYgMKAlwFDAAAAwMDAl8DAwMACGQJeHpFcHNpbG9uAwQAAAYABgMKAlwFDAwAAwoCXAUMCAADAwJdAwMACGUKeHpMaWdodERpcgULBAAABgMCXgULBgEJAx4OAgJeBQsCWgULAwJaBQsFCwULAAhmB3h6RGVsdGEFCwQAAAYDAlgFCwYBCQMeDgICWAULAloFCwMCWgULBQsFCwAIZwd4elRoZXRhAwQAAAkDHg4CCQMgDgECZgULBQsJAyAOAQJlBQsFCwMACGgPdmVydGljYWxGYWxsb2ZmAwQAAAkDNg4BBgIEBgMCZwMKAlwFDAgAAwMDAmQDAwMADQYBAmgDAmMDAwAAAykGaQhsaWdodFBvcwULBAAAagRsZWZ0BQsEAABrCmhhbGZMZW5ndGgDBAAAbAZyYWRpdXMDBAAAbQlpbnZSYW5nZTQDBAAAbghwb3NpdGlvbgULBAAABQwFAwhvCXNwaGVyZVBvcwULBAAACQIiDgMGAwJpBQsGAQJrAwJqBQsFCwULBgACaQULBgECawMCagULBQsFCwJuBQsFCwAIcAVkZWx0YQULBAAABgMCbwULAm4FCwULAA0JAysOAgkDIA4BAnAFCwULCQImDgMCcAULAmwDAm0DAwUMAAADKgZxCGxpZ2h0UG9zBQsEAAByBGxlZnQFCwQAAHMKaGFsZkxlbmd0aAMEAAB0BnJhZGl1cwMEAAB1CHBvc2l0aW9uBQsEAAB2AXIFCwQAAAULBQYIdwJsMAULBAAABgMGAwJxBQsGAQJzAwJyBQsFCwULAnUFCwULAAh4AmwxBQsEAAAGAwYAAnEFCwYBAnMDAnIFCwULBQsCdQULBQsACHkMY2xvc2VzdFBvaW50BQsEAAAJAiMOAwJ3BQsCeAULAnYFCwULAAh6C2NlbnRlclRvUmF5BQsEAAAGAwYBCQMeDgICeQULAnYFCwMCdgULBQsCeQULBQsABgQCeQULBgACeQULBgECegULCQM2DgEGAgJ0AwkDHA4BAnoFCwMDAwULBQsFCw0JAyAOAQJ5BQsFCwAAAysJewZjZW50ZXIFCwQAAHwIbGlnaHREaXIFCwQAAH0FcmlnaHQFCwQAAH4CdXAFCwQAAH8IaGFsZlNpemUFCgQAAICABmFuZ2xlcwUMBAAAgIEFcmFuZ2UDBAAAgIIJaW52UmFuZ2U0AwQAAICDCHBvc2l0aW9uBQsEAAAFDAUDCICEBWRlbHRhBQsEAAAGAwkCJQ4HAnsFCwJ8BQsCfQULAn4FCwJ/BQoCgIMFCwJ8BQsFCwKAgwULBQsACICFCWludGVuc2l0eQMEAAAGAQkCKA4FAoCEBQsCfAULAn0FCwJ+BQsCgIAFDAMJAiYOAwKAhAULAoCBAwKAggMDAwANCQMrDgIJAyAOAQKAhAULBQsCgIUDBQwAAAMsB4CGBmNlbnRlcgULBAAAgIcIbGlnaHREaXIFCwQAAICIBXJpZ2h0BQsEAACAiQJ1cAULBAAAgIoIaGFsZlNpemUFCgQAAICLCHBvc2l0aW9uBQsEAACAjAFyBQsEAAAFCwUBDQkDIA4BBgMJAiUOBwKAhgULAoCHBQsCgIgFCwKAiQULAoCKBQoCgIsFCwKAjAULBQsCgIsFCwULBQsAAAMtA4CNAXQDBAAAgI4BZgUMBAAAgI8CcGgFDAQAAAUKBQENBgEJAykOAgYACQMCDgEGAAYBAoCNAwoCgI4FDAAAAwMKAoCPBQwAAAMDAwYBAQMAAAAAAADgPwMJAwIOAQYABgECgI0DCgKAjgUMBAADAwoCgI8FDAQAAwMDAwMGAAkDAw4BBgAGAQKAjQMKAoCOBQwIAAMDCgKAjwUMCAADAwMGAQEDAAAAAAAA4D8DCQMDDgEGAAYBAoCNAwoCgI4FDAwAAwMKAoCPBQwMAAMDAwMDBQoEBgIBAwAAAAAAAPA/AwEDAAAAAAAA+D8DAwMFCgAAAS4AAAUEBgQCAQULAgkFCwULBgQCAwULAgcFCwULBgQCBAMCCAMDCwIMAgULCICQAXAFCgQAAAkDKQ4CCQMeDgICBQULAgoFCwMJAx4OAgIFBQsCCwULAwUKAAiAkQF0AwQAAAYBAg0DAh0DAwAIgJIEb2ZmQQUKBAAABgEJAi0OAwKAkQMJAysOBAEDAAAAAAAA8D8DAQN7FK5H4XoCQAMBA4/C9Shcj+o/AwED7FG4HoXr/T8DBQwJAysOBAEDAAAAAAAAAAADAQMzMzMzMzP7PwMBAwAAAAAAAAAAAwEDMzMzMzMz4z8DBQwFCgIXAwUKAAiAkwRvZmZCBQoEAAAGAQkCLQ4DAoCRAwkDKw4EAQOkcD0K16P0PwMBAylcj8L1KAZAAwEDFK5H4XoU8j8DAQNI4XoUrkcDQAMFDAkDKw4EAQPNzMzMzMwAQAMBAwAAAAAAAAAAAwEDmpmZmZmZ2T8DAQOamZmZmZnxPwMFDAUKAhgDBQoACICUBG9mZkMFCgQAAAYBCQItDgMCgJEDCQMrDgQBAx+F61G4Hu0/AwEDCtejcD0KAUADAQPsUbgehev1PwMBA7gehetRuARAAwUMCQMrDgQBA83MzMzMzBBAAwEDMzMzMzMz0z8DAQMzMzMzMzMHQAMBA2ZmZmZmZgpAAwUMBQoCGQMFCgAIgJUBYQMEAAAGAQoJAyIOAgIOCgIGAQQGAAYAAoCQBQoCgJIFCgUKBgECFAUKAg0DBQoFCgUKAhEDBQoFDAAAAwIaAwMACICWAWIDBAAABgEKCQMiDgICDwoCBgEEBgAGAAKAkAUKAoCTBQoFCgYBAhUFCgINAwUKBQoFCgISAwUKBQwAAAMCGwMDAAiAlwJjMwMEAAAGAQoJAyIOAgIQCgIGAQQGAAYAAoCQBQoCgJQFCgUKBgECFgUKAg0DBQoFCgUKAhMDBQoFDAAAAwIcAwMACICYAWMDBAAACQMbDgMCHgMJAxYOAgIfAwYAAh4DAQMtQxzr4jYaPwMDAwkDNg4BBgMGAQKAlQMCgJYDAwKAlwMDAwMACICZBmNvb2tpZQMEAAAJAxgOAwEDAAAAAAAA8D8DCQMYDgMCIAMBAwAAAAAAAPA/AwKAmAMDAiEDAwAGgQIDBQsCgJkDBQsAAAAA";
 CookieSunShader._MODULE = "CookieSunShader";
+Main.CAM_POS = (function($this) {
+	var $r;
+	var x = 0;
+	var y = -30;
+	var z = 92;
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	$r = new h3d_VectorImpl(x,y,z);
+	return $r;
+}(this));
+Main.CAM_TARGET = (function($this) {
+	var $r;
+	var x = 0;
+	var y = 0;
+	var z = 0;
+	if(z == null) {
+		z = 0.;
+	}
+	if(y == null) {
+		y = 0.;
+	}
+	if(x == null) {
+		x = 0.;
+	}
+	$r = new h3d_VectorImpl(x,y,z);
+	return $r;
+}(this));
 Main.COOKIE_FILES = ["tex1.png","tex2.png","tex3.png"];
 Main.SCENE_SIZE = 60.;
 Main.SETTINGS_EXTS = ["json","txt"];
