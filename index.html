@@ -4921,6 +4921,25 @@ Lambda.array = function(it) {
 	}
 	return a;
 };
+Lambda.count = function(it,pred) {
+	var n = 0;
+	if(pred == null) {
+		var _ = $getIterator(it);
+		while(_.hasNext()) {
+			var _1 = _.next();
+			++n;
+		}
+	} else {
+		var x = $getIterator(it);
+		while(x.hasNext()) {
+			var x1 = x.next();
+			if(pred(x1)) {
+				++n;
+			}
+		}
+	}
+	return n;
+};
 var h3d_IDrawable = function() { };
 $hxClasses["h3d.IDrawable"] = h3d_IDrawable;
 h3d_IDrawable.__name__ = "h3d.IDrawable";
@@ -5108,8 +5127,9 @@ var Main = function() {
 	this.primCache = new haxe_ds_ObjectMap();
 	this.flashTime = 0.;
 	this.shotFrames = 30;
+	this.objects = [];
 	this.clay = false;
-	this.meshes = [];
+	this.mats = [];
 	this.skyDirty = false;
 	this.skyPower = 0.6222;
 	var x = 1.0;
@@ -5134,6 +5154,14 @@ Main.main = function() {
 	hxd_Res.set_loader(new hxd_res_Loader(new hxd_fs_EmbedFileSystem(haxe_Unserializer.run("oy12:testmesh.fbxty16:testmesh_tex.jpgty8:tex2.pngty8:tex3.pngty8:tex1.pngtg"))));
 	h3d_mat_MaterialSetup.current = new h3d_mat_PbrMaterialSetup();
 	new Main();
+};
+Main.mipTexture = function(pix) {
+	pix.convert(h3d_mat_Texture.nativeFormat);
+	var t = new h3d_mat_Texture(pix.width,pix.height,[h3d_mat_TextureFlags.MipMapped]);
+	t.uploadPixels(pix);
+	t.set_mipMap(h3d_mat_MipMap.Linear);
+	pix.dispose();
+	return t;
 };
 Main.__super__ = hxd_App;
 Main.prototype = $extend(hxd_App.prototype,{
@@ -5214,6 +5242,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 		var ctrl = new h3d_scene_OrbitCameraController(null,this.s3d);
 		ctrl.loadFromCamera();
 		this.buildUI();
+		hxd_Window.getInstance().addDragAndDropTarget($bind(this,this.onDrop));
 		this.parseArgs();
 	}
 	,readPixels: function(file) {
@@ -5222,7 +5251,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 		return pix;
 	}
 	,loadCookieTextures: function() {
-		return { a : this.mipTexture(this.readPixels(Main.COOKIE_FILES[0])), b : this.mipTexture(this.readPixels(Main.COOKIE_FILES[1])), c : this.mipTexture(this.readPixels(Main.COOKIE_FILES[2]))};
+		return { a : Main.mipTexture(this.readPixels(Main.COOKIE_FILES[0])), b : Main.mipTexture(this.readPixels(Main.COOKIE_FILES[1])), c : Main.mipTexture(this.readPixels(Main.COOKIE_FILES[2]))};
 	}
 	,reloadTextures: function() {
 		try {
@@ -5325,35 +5354,33 @@ Main.prototype = $extend(hxd_App.prototype,{
 			old.dispose();
 		}
 	}
-	,mipTexture: function(pix) {
-		pix.convert(h3d_mat_Texture.nativeFormat);
-		var t = new h3d_mat_Texture(pix.width,pix.height,[h3d_mat_TextureFlags.MipMapped]);
-		t.uploadPixels(pix);
-		t.set_mipMap(h3d_mat_MipMap.Linear);
-		pix.dispose();
-		return t;
-	}
 	,parseArgs: function() {
 	}
-	,register: function(m,color,rough) {
-		var _this = m.material.mshader.color__;
+	,registerMat: function(mat,color,rough,owner,texName) {
+		var _this = mat.mshader.color__;
 		_this.x = (color >> 16 & 255) / 255;
 		_this.y = (color >> 8 & 255) / 255;
 		_this.z = (color & 255) / 255;
 		_this.w = (color >>> 24) / 255;
-		var _this = m.material;
-		_this.set_castShadows(true);
-		_this.set_receiveShadows(true);
-		m.material.passes.addShader(new h3d_shader_pbr_PropsValues(0,rough));
-		this.meshes.push({ mesh : m, color : color, tex : m.material.get_texture()});
-		return m;
+		mat.set_castShadows(true);
+		mat.set_receiveShadows(true);
+		mat.passes.addShader(new h3d_shader_pbr_PropsValues(0,rough));
+		var e = { mat : mat, color : color, tex : mat.get_texture(), texName : texName};
+		this.mats.push(e);
+		if(owner != null) {
+			owner.mats.push(e);
+		}
+		if(this.clay) {
+			this.applyClay(e);
+		}
+		return e;
 	}
 	,buildScene: function() {
-		var _gthis = this;
 		var plane = new h3d_prim_Grid(1,1,1,1);
 		plane.addNormals();
 		plane.addUVs();
-		var ground = this.register(new h3d_scene_Mesh(plane,null,this.s3d),8165957,0.95);
+		var ground = new h3d_scene_Mesh(plane,null,this.s3d);
+		this.registerMat(ground.material,8165957,0.95);
 		var v = ground.scaleX * 200;
 		if(ground.scaleX != v) {
 			var f = 1;
@@ -5461,264 +5488,35 @@ Main.prototype = $extend(hxd_App.prototype,{
 		ground.z = -0.05;
 		ground.material.set_castShadows(false);
 		var lib = hxd_Res.get_loader().loadCache("testmesh.fbx",hxd_res_Model).toHmd();
-		var meshTex = this.mipTexture(hxd_Res.get_loader().loadCache("testmesh_tex.jpg",hxd_res_Image).getPixels());
-		var probe = this.instantiate(lib,meshTex,false);
-		var b = probe.getBounds();
-		var norm = 1 / Math.max(b.xMax - b.xMin,b.yMax - b.yMin);
-		var center_y;
-		var center_x;
-		var x = (b.xMin + b.xMax) * 0.5;
-		var y = (b.yMin + b.yMax) * 0.5;
-		var z = (b.zMin + b.zMax) * 0.5;
-		if(z == null) {
-			z = 0.;
-		}
-		if(y == null) {
-			y = 0.;
-		}
-		if(x == null) {
-			x = 0.;
-		}
-		var x1 = x;
-		var y1 = y;
-		var z1 = z;
-		if(z1 == null) {
-			z1 = 0.;
-		}
-		if(y1 == null) {
-			y1 = 0.;
-		}
-		if(x1 == null) {
-			x1 = 0.;
-		}
-		center_x = x1;
-		center_y = y1;
-		var center_z = z1;
-		var spawn = function(x,y,size,rot) {
-			var root = new h3d_scene_Object(_gthis.s3d);
-			var o = _gthis.instantiate(lib,meshTex,true);
-			root.addChild(o);
-			var x1 = -center_x * norm;
-			var y1 = -center_y * norm;
-			var z = -b.zMin * norm;
-			if(o.x != x1) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					o.flags |= f;
-				} else {
-					o.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (o.flags & 131072) != 0) {
-					var f = 262144;
-					o.flags |= f;
-				}
-			}
-			o.x = x1;
-			if(o.y != y1) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					o.flags |= f;
-				} else {
-					o.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (o.flags & 131072) != 0) {
-					var f = 262144;
-					o.flags |= f;
-				}
-			}
-			o.y = y1;
-			if(o.z != z) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					o.flags |= f;
-				} else {
-					o.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (o.flags & 131072) != 0) {
-					var f = 262144;
-					o.flags |= f;
-				}
-			}
-			o.z = z;
-			var v = o.scaleX * norm;
-			if(o.scaleX != v) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					o.flags |= f;
-				} else {
-					o.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (o.flags & 131072) != 0) {
-					var f = 262144;
-					o.flags |= f;
-				}
-			}
-			o.scaleX = v;
-			var v = o.scaleY * norm;
-			if(o.scaleY != v) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					o.flags |= f;
-				} else {
-					o.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (o.flags & 131072) != 0) {
-					var f = 262144;
-					o.flags |= f;
-				}
-			}
-			o.scaleY = v;
-			var v = o.scaleZ * norm;
-			if(o.scaleZ != v) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					o.flags |= f;
-				} else {
-					o.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (o.flags & 131072) != 0) {
-					var f = 262144;
-					o.flags |= f;
-				}
-			}
-			o.scaleZ = v;
-			var f = 1;
-			var b1 = true;
-			if(b1) {
-				o.flags |= f;
-			} else {
-				o.flags &= ~f;
-			}
-			var c = b1;
-			if(c && (o.flags & 131072) != 0) {
-				var f = 262144;
-				o.flags |= f;
-			}
-			var v = root.scaleX * size;
-			if(root.scaleX != v) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					root.flags |= f;
-				} else {
-					root.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (root.flags & 131072) != 0) {
-					var f = 262144;
-					root.flags |= f;
-				}
-			}
-			root.scaleX = v;
-			var v = root.scaleY * size;
-			if(root.scaleY != v) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					root.flags |= f;
-				} else {
-					root.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (root.flags & 131072) != 0) {
-					var f = 262144;
-					root.flags |= f;
-				}
-			}
-			root.scaleY = v;
-			var v = root.scaleZ * size;
-			if(root.scaleZ != v) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					root.flags |= f;
-				} else {
-					root.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (root.flags & 131072) != 0) {
-					var f = 262144;
-					root.flags |= f;
-				}
-			}
-			root.scaleZ = v;
-			var f = 1;
-			var b1 = true;
-			if(b1) {
-				root.flags |= f;
-			} else {
-				root.flags &= ~f;
-			}
-			var c = b1;
-			if(c && (root.flags & 131072) != 0) {
-				var f = 262144;
-				root.flags |= f;
-			}
-			root.setRotation(0,0,rot);
-			if(root.x != x) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					root.flags |= f;
-				} else {
-					root.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (root.flags & 131072) != 0) {
-					var f = 262144;
-					root.flags |= f;
-				}
-			}
-			root.x = x;
-			if(root.y != y) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					root.flags |= f;
-				} else {
-					root.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (root.flags & 131072) != 0) {
-					var f = 262144;
-					root.flags |= f;
-				}
-			}
-			root.y = y;
-			if(root.z != 0) {
-				var f = 1;
-				var b1 = true;
-				if(b1) {
-					root.flags |= f;
-				} else {
-					root.flags &= ~f;
-				}
-				var c = b1;
-				if(c && (root.flags & 131072) != 0) {
-					var f = 262144;
-					root.flags |= f;
-				}
-			}
-			root.z = 0;
-			return root;
-		};
-		spawn(0,0,60.,-Math.PI / 2);
+		var meshTex = Main.mipTexture(hxd_Res.get_loader().loadCache("testmesh_tex.jpg",hxd_res_Image).getPixels());
+		var o = this.addObject("testmesh (default)",lib,function(_) {
+			return meshTex;
+		});
+		o.textures.push(meshTex);
+		o.size = 60.;
+		o.rotation = -90;
+		o.apply();
 	}
-	,instantiate: function(lib,tex,reg) {
+	,addObject: function(name,lib,texFor) {
+		var so = new SceneObject(name,this.s3d);
+		so.setModel(this.instantiate(lib,so,texFor));
+		this.objects.push(so);
+		return so;
+	}
+	,instantiate: function(lib,owner,texFor) {
+		var _gthis = this;
 		var root = new h3d_scene_Object();
 		var objs = [];
+		var makeMat = function(mid) {
+			var tex = texFor(mid);
+			var m = h3d_mat_Material.create(tex);
+			var hm = lib.header.materials[mid];
+			if(hm != null) {
+				m.name = hm.name;
+			}
+			_gthis.registerMat(m,16777215,0.8,owner,hm == null ? null : hm.diffuseTexture);
+			return m;
+		};
 		var _g = 0;
 		var _g1 = lib.header.models;
 		while(_g < _g1.length) {
@@ -5727,14 +5525,28 @@ Main.prototype = $extend(hxd_App.prototype,{
 			var obj;
 			var prim = m.geometry < 0 ? null : this.getPrim(lib,m);
 			if(prim != null) {
-				var mesh = new h3d_scene_Mesh(prim,h3d_mat_Material.create(tex));
-				if(reg) {
-					this.register(mesh,16777215,0.8);
+				var _g2 = [];
+				var _g3 = 0;
+				var _g4 = m.materials;
+				while(_g3 < _g4.length) {
+					var mid = _g4[_g3];
+					++_g3;
+					_g2.push(makeMat(mid));
 				}
-				obj = mesh;
+				var ms = _g2;
+				if(m.skin != null) {
+					var skin = lib.makeSkin(m.skin,lib.header.geometries[m.geometry]);
+					skin.primitive = prim;
+					obj = new h3d_scene_Skin(skin,ms);
+				} else if(ms.length == 1) {
+					obj = new h3d_scene_Mesh(prim,ms[0]);
+				} else {
+					obj = new h3d_scene_MultiMaterial(prim,ms);
+				}
 			} else {
 				obj = new h3d_scene_Object();
 			}
+			obj.name = m.getObjectName();
 			var v = m.position.toMatrix();
 			obj.defaultTransform = v;
 			var f = 1;
@@ -5753,6 +5565,14 @@ Main.prototype = $extend(hxd_App.prototype,{
 			var p = objs[m.parent];
 			(p != null ? p : root).addChild(obj);
 		}
+		if(lib.header.animations.length > 0) {
+			try {
+				root.playAnimation(lib.loadAnimation());
+			} catch( _g ) {
+				var e = haxe_Exception.caught(_g).unwrap();
+				haxe_Log.trace("animation: " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 269, className : "Main", methodName : "instantiate"});
+			}
+		}
 		return root;
 	}
 	,getPrim: function(lib,m) {
@@ -5763,21 +5583,269 @@ Main.prototype = $extend(hxd_App.prototype,{
 		}
 		return p;
 	}
+	,applyClay: function(e) {
+		var _this = e.mat.mshader.color__;
+		var c = this.clay ? 13684944 : e.color;
+		_this.x = (c >> 16 & 255) / 255;
+		_this.y = (c >> 8 & 255) / 255;
+		_this.z = (c & 255) / 255;
+		_this.w = (c >>> 24) / 255;
+		e.mat.set_texture(this.clay ? null : e.tex);
+	}
 	,setClay: function(b) {
 		this.clay = b;
 		var _g = 0;
-		var _g1 = this.meshes;
+		var _g1 = this.mats;
 		while(_g < _g1.length) {
-			var m = _g1[_g];
+			var e = _g1[_g];
 			++_g;
-			var _this = m.mesh.material.mshader.color__;
-			var c = b ? 13684944 : m.color;
-			_this.x = (c >> 16 & 255) / 255;
-			_this.y = (c >> 8 & 255) / 255;
-			_this.z = (c & 255) / 255;
-			_this.w = (c >>> 24) / 255;
-			m.mesh.material.set_texture(b ? null : m.tex);
+			this.applyClay(e);
 		}
+	}
+	,removeObject: function(so) {
+		HxOverrides.remove(this.objects,so);
+		var _g = 0;
+		var _g1 = so.mats;
+		while(_g < _g1.length) {
+			var e = _g1[_g];
+			++_g;
+			HxOverrides.remove(this.mats,e);
+		}
+		so.dispose();
+		if(this.selected == so) {
+			this.selected = null;
+		}
+		this.buildObjectPanel();
+	}
+	,importFiles: function(files) {
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = files;
+		while(_g1 < _g2.length) {
+			var v = _g2[_g1];
+			++_g1;
+			if(ModelImporter.ext(v.name) == "fbx") {
+				_g.push(v);
+			}
+		}
+		var fbxs = _g;
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = files;
+		while(_g1 < _g2.length) {
+			var v = _g2[_g1];
+			++_g1;
+			if(ModelImporter.IMAGE_EXTS.indexOf(ModelImporter.ext(v.name)) >= 0) {
+				_g.push(v);
+			}
+		}
+		var images = _g;
+		if(fbxs.length == 0) {
+			if(images.length > 0) {
+				this.applyTextures(images);
+			} else {
+				this.flash("nothing to import: drop .fbx and/or " + ModelImporter.IMAGE_EXTS.join(" / ") + " files");
+			}
+			return;
+		}
+		var last = null;
+		var report = [];
+		var _g = 0;
+		while(_g < fbxs.length) {
+			var f = fbxs[_g];
+			++_g;
+			try {
+				var r = [ModelImporter.loadFbx(f)];
+				var fdir = f.path != null ? ModelImporter.dirName(f.path) : null;
+				var set = [new TextureSet(fdir)];
+				var _g1 = 0;
+				while(_g1 < images.length) {
+					var i = images[_g1];
+					++_g1;
+					set[0].add(i);
+				}
+				var _g2 = 0;
+				var _g3 = r[0].embedded;
+				while(_g2 < _g3.length) {
+					var i1 = _g3[_g2];
+					++_g2;
+					set[0].add(i1);
+				}
+				var missing = [0];
+				var found = [0];
+				var so = this.addObject(ModelImporter.stem(f.name),r[0].lib,(function(found,missing,set,r) {
+					return function(mid) {
+						var hm = r[0].lib.header.materials[mid];
+						var t = hm == null ? null : set[0].get(hm.diffuseTexture);
+						if(t == null) {
+							t = set[0].single();
+						}
+						if(t == null && hm != null && hm.diffuseTexture != null) {
+							missing[0]++;
+						}
+						if(t != null) {
+							found[0]++;
+						}
+						return t;
+					};
+				})(found,missing,set,r));
+				so.textures = so.textures.concat(set[0].created);
+				so.size = 10;
+				so.x = (this.objects.length - 2) * (12 % 48) - 18;
+				so.y = -20;
+				so.apply();
+				last = so;
+				report.push(so.name + " (" + so.mats.length + " mat, " + found[0] + " textured" + (missing[0] > 0 ? ", " + missing[0] + " missing" : "") + ")");
+			} catch( _g4 ) {
+				var e = haxe_Exception.caught(_g4).unwrap();
+				report.push(f.name + ": FAILED " + Std.string(e));
+				haxe_Log.trace(f.name + ": " + Std.string(e),{ fileName : "src/Main.hx", lineNumber : 343, className : "Main", methodName : "importFiles"});
+			}
+		}
+		if(last != null) {
+			this.selected = last;
+		}
+		this.buildObjectPanel();
+		this.flash("imported: " + report.join("; "));
+	}
+	,applyTextures: function(images) {
+		var so = this.selected;
+		if(so == null) {
+			this.flash("select an object first");
+			return;
+		}
+		var set = new TextureSet();
+		var _g = 0;
+		while(_g < images.length) {
+			var i = images[_g];
+			++_g;
+			set.add(i);
+		}
+		var changed = 0;
+		var _g = 0;
+		var _g1 = so.mats;
+		while(_g < _g1.length) {
+			var e = _g1[_g];
+			++_g;
+			var t = set.get(e.texName);
+			if(t == null) {
+				t = set.files.length == 1 ? set.single() : null;
+			}
+			if(t == null) {
+				continue;
+			}
+			e.tex = t;
+			this.applyClay(e);
+			++changed;
+		}
+		if(changed == 0 && set.files.length > 0) {
+			var t = set.load(images[0]);
+			var _g = 0;
+			var _g1 = so.mats;
+			while(_g < _g1.length) {
+				var e = _g1[_g];
+				++_g;
+				e.tex = t;
+				this.applyClay(e);
+				++changed;
+			}
+		}
+		so.textures = so.textures.concat(set.created);
+		this.flash(changed + " material(s) of " + so.name + " textured");
+	}
+	,onDrop: function(ev) {
+		var _gthis = this;
+		var _g = [];
+		var _g1 = 0;
+		var _g2 = ev.files;
+		while(_g1 < _g2.length) {
+			var f = _g2[_g1];
+			++_g1;
+			_g.push(f);
+		}
+		var all = _g;
+		if(all.length == 0) {
+			return;
+		}
+		var out = [];
+		var left = all.length;
+		var _g = 0;
+		while(_g < all.length) {
+			var f = [all[_g]];
+			++_g;
+			f[0].getBytes((function(f) {
+				return function(b) {
+					if(b != null) {
+						out.push({ name : ModelImporter.baseName(f[0].file), bytes : b, path : null});
+					}
+					if((left -= 1) == 0) {
+						_gthis.importFiles(out);
+					}
+				};
+			})(f));
+		}
+	}
+	,browse: function(title,exts,onFiles) {
+		var doc = window.document;
+		var input = doc.createElement("input");
+		input.type = "file";
+		input.multiple = true;
+		var _g = [];
+		var _g1 = 0;
+		while(_g1 < exts.length) {
+			var e = exts[_g1];
+			++_g1;
+			_g.push("." + e);
+		}
+		input.accept = _g.join(",");
+		input.style.display = "none";
+		doc.body.appendChild(input);
+		input.onchange = function(_) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = input.files.length;
+			while(_g1 < _g2) {
+				var i = _g1++;
+				_g.push(input.files[i]);
+			}
+			var list = _g;
+			input.remove();
+			var out = [];
+			var left = list.length;
+			var _g = 0;
+			while(_g < list.length) {
+				var f = [list[_g]];
+				++_g;
+				var r = [new FileReader()];
+				r[0].onload = (function(r,f) {
+					return function(_) {
+						out.push({ name : f[0].name, bytes : haxe_io_Bytes.ofData(r[0].result)});
+						if((left -= 1) == 0) {
+							onFiles(out);
+						}
+					};
+				})(r,f);
+				r[0].onerror = (function() {
+					return function(_) {
+						if((left -= 1) == 0) {
+							onFiles(out);
+						}
+					};
+				})();
+				r[0].readAsArrayBuffer(f[0]);
+			}
+		};
+		input.click();
+	}
+	,browseImport: function() {
+		this.browse("FBX + textures",["fbx"].concat(ModelImporter.IMAGE_EXTS),$bind(this,this.importFiles));
+	}
+	,browseTexture: function() {
+		if(this.selected == null) {
+			this.flash("select an object first");
+			return;
+		}
+		this.browse("Image",ModelImporter.IMAGE_EXTS,$bind(this,this.applyTextures));
 	}
 	,buildUI: function() {
 		var _gthis = this;
@@ -5791,7 +5859,7 @@ Main.prototype = $extend(hxd_App.prototype,{
 		this.updateModeText();
 		var help = new h2d_Text(font,this.ui);
 		help.set_textColor(12303291);
-		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\r\n[H] hide UI  [Space] pause   mouse: orbit / pan / zoom");
+		help.set_text("[C] cookie on/off  [W] white clay  [R] reload textures\n[H] hide UI  [Space] pause  [I] import FBX  [Del] delete selected\nmouse: orbit / pan / zoom");
 		this.addButton("Reload textures [R]",$bind(this,this.reloadTextures));
 		this.addSlider("Time scale",function() {
 			return _gthis.sun.timeScale;
@@ -5890,6 +5958,115 @@ Main.prototype = $extend(hxd_App.prototype,{
 			_gthis.renderer.tonemap.shader.set_exposure(v);
 		},-3,3);
 		this.buildPreviews();
+		this.buildObjectPanel();
+	}
+	,setUIVisible: function(v) {
+		this.ui.set_visible(this.previews.set_visible(v));
+		if(this.objPanel != null) {
+			this.objPanel.set_visible(v);
+		}
+	}
+	,buildObjectPanel: function() {
+		var _gthis = this;
+		var font = hxd_res_DefaultFont.get();
+		var visible = this.objPanel == null || this.objPanel.visible;
+		if(this.objPanel != null) {
+			var _this = this.objPanel;
+			if(_this != null && _this.parent != null) {
+				_this.parent.removeChild(_this);
+			}
+		}
+		this.objPanel = new h2d_Flow(this.s2d);
+		this.objPanel.set_visible(visible);
+		this.objPanel.set_layout(h2d_FlowLayout.Vertical);
+		this.objPanel.set_verticalSpacing(4);
+		this.objPanel.set_padding(8);
+		this.objPanel.set_minWidth(280);
+		this.objPanel.set_backgroundTile(h2d_Tile.fromColor(0,1,1,0.55));
+		this.objPanel.set_enableInteractive(true);
+		new h2d_Text(font,this.objPanel).set_text("Objects (" + this.objects.length + ")");
+		var row = new h2d_Flow(this.objPanel);
+		row.set_horizontalSpacing(6);
+		this.addButton("Import FBX...",$bind(this,this.browseImport),row);
+		this.addButton("Texture for selected...",$bind(this,this.browseTexture),row);
+		var hint = new h2d_Text(font,this.objPanel);
+		hint.set_textColor(10066329);
+		hint.set_text("Pick .fbx together with its textures,\nor drop them onto the page.");
+		var _g = 0;
+		var _g1 = this.objects;
+		while(_g < _g1.length) {
+			var so = [_g1[_g]];
+			++_g;
+			var r = new h2d_Flow(this.objPanel);
+			r.set_horizontalSpacing(4);
+			r.set_verticalAlign(h2d_FlowAlign.Middle);
+			this.addButton((so[0].root.flags & 2) != 0 ? "on " : "off",(function(so) {
+				return function() {
+					var v = (so[0].root.flags & 2) == 0;
+					var _this = so[0].root;
+					var f = 2;
+					if(v) {
+						_this.flags |= f;
+					} else {
+						_this.flags &= ~f;
+					}
+					_gthis.buildObjectPanel();
+				};
+			})(so),r,(so[0].root.flags & 2) != 0 ? 4214880 : 3158064);
+			var sel = [so[0] == this.selected];
+			var nb = this.addButton(so[0].name,(function(sel,so) {
+				return function() {
+					_gthis.selected = sel[0] ? null : so[0];
+					_gthis.buildObjectPanel();
+				};
+			})(sel,so),r,sel[0] ? 6969888 : 2633784);
+			nb.set_minWidth(200);
+			this.addButton("x",(function(so) {
+				return function() {
+					_gthis.removeObject(so[0]);
+				};
+			})(so),r,6303792);
+		}
+		var so1 = this.selected;
+		if(so1 != null) {
+			var t = new h2d_Text(font,this.objPanel);
+			var textured = Lambda.count(so1.mats,function(e) {
+				return e.tex != null;
+			});
+			t.set_text("Selected: " + so1.name + "\n" + so1.mats.length + " material(s), " + textured + " textured");
+			t.set_textColor(16769152);
+			this.addSlider("Size (m)",function() {
+				return so1.size;
+			},function(v) {
+				so1.size = v;
+				so1.apply();
+			},0.1,200,this.objPanel);
+			this.addSlider("Rotation",function() {
+				return so1.rotation;
+			},function(v) {
+				so1.rotation = v;
+				so1.apply();
+			},-180,180,this.objPanel);
+			this.addSlider("X (m)",function() {
+				return so1.x;
+			},function(v) {
+				so1.x = v;
+				so1.apply();
+			},-100,100,this.objPanel);
+			this.addSlider("Y (m)",function() {
+				return so1.y;
+			},function(v) {
+				so1.y = v;
+				so1.apply();
+			},-100,100,this.objPanel);
+			this.addSlider("Z (m)",function() {
+				return so1.z;
+			},function(v) {
+				so1.z = v;
+				so1.apply();
+			},-20,20,this.objPanel);
+		}
+		this.onResize();
 	}
 	,buildPreviews: function() {
 		var font = hxd_res_DefaultFont.get();
@@ -5930,11 +6107,14 @@ Main.prototype = $extend(hxd_App.prototype,{
 		}
 		this.onResize();
 	}
-	,addButton: function(label,onClick) {
-		var f = new h2d_Flow(this.ui);
+	,addButton: function(label,onClick,parent,color) {
+		if(color == null) {
+			color = 4214880;
+		}
+		var f = new h2d_Flow(parent != null ? parent : this.ui);
 		f.set_padding(4);
 		f.set_paddingLeft(f.set_paddingRight(8));
-		f.set_backgroundTile(h2d_Tile.fromColor(4214880));
+		f.set_backgroundTile(h2d_Tile.fromColor(color));
 		new h2d_Text(hxd_res_DefaultFont.get(),f).set_text(label);
 		f.set_enableInteractive(true);
 		f.interactive.set_cursor(hxd_Cursor.Button);
@@ -5945,8 +6125,9 @@ Main.prototype = $extend(hxd_App.prototype,{
 			f.set_backgroundTile(h2d_Tile.fromColor(6324384));
 		};
 		f.interactive.onOut = function(_) {
-			f.set_backgroundTile(h2d_Tile.fromColor(4214880));
+			f.set_backgroundTile(h2d_Tile.fromColor(color));
 		};
+		return f;
 	}
 	,addColor: function(label,col,onChange) {
 		var font = hxd_res_DefaultFont.get();
@@ -6010,9 +6191,9 @@ Main.prototype = $extend(hxd_App.prototype,{
 			onChange();
 		};
 	}
-	,addSlider: function(label,get,set,min,max) {
+	,addSlider: function(label,get,set,min,max,parent) {
 		var font = hxd_res_DefaultFont.get();
-		var f = new h2d_Flow(this.ui);
+		var f = new h2d_Flow(parent != null ? parent : this.ui);
 		f.set_horizontalSpacing(6);
 		f.set_verticalAlign(h2d_FlowAlign.Middle);
 		var t = new h2d_Text(font,f);
@@ -6054,6 +6235,17 @@ Main.prototype = $extend(hxd_App.prototype,{
 			_this.posChanged = true;
 			_this.y = 10;
 		}
+		if(this.objPanel != null) {
+			this.objPanel.reflow();
+			var _this = this.objPanel;
+			var v = this.s2d.width - this.objPanel.get_outerWidth() - 10;
+			_this.posChanged = true;
+			_this.x = v;
+			var _this = this.objPanel;
+			var v = this.previews != null ? this.previews.y + this.previews.get_outerHeight() + 10 : 10;
+			_this.posChanged = true;
+			_this.y = v;
+		}
 	}
 	,update: function(dt) {
 		if(!this.paused) {
@@ -6082,7 +6274,11 @@ Main.prototype = $extend(hxd_App.prototype,{
 		} else if(hxd_Key.isPressed(82)) {
 			this.reloadTextures();
 		} else if(hxd_Key.isPressed(72)) {
-			this.ui.set_visible(this.previews.set_visible(!this.ui.visible));
+			this.setUIVisible(!this.ui.visible);
+		} else if(hxd_Key.isPressed(73)) {
+			this.browseImport();
+		} else if(hxd_Key.isPressed(46) && this.selected != null) {
+			this.removeObject(this.selected);
 		} else if(hxd_Key.isPressed(32)) {
 			this.paused = !this.paused;
 		} else {
@@ -6107,6 +6303,191 @@ Main.prototype = $extend(hxd_App.prototype,{
 	,__class__: Main
 });
 Math.__name__ = "Math";
+var ModelImporter = function() { };
+$hxClasses["ModelImporter"] = ModelImporter;
+ModelImporter.__name__ = "ModelImporter";
+ModelImporter.ext = function(name) {
+	var i = name.lastIndexOf(".");
+	if(i < 0) {
+		return "";
+	} else {
+		return HxOverrides.substr(name,i + 1,null).toLowerCase();
+	}
+};
+ModelImporter.baseName = function(path) {
+	path = path.split("\\").join("/");
+	return HxOverrides.substr(path,path.lastIndexOf("/") + 1,null);
+};
+ModelImporter.stem = function(name) {
+	name = ModelImporter.baseName(name);
+	var i = name.lastIndexOf(".");
+	if(i < 0) {
+		return name;
+	} else {
+		return HxOverrides.substr(name,0,i);
+	}
+};
+ModelImporter.dirName = function(path) {
+	path = path.split("\\").join("/");
+	var i = path.lastIndexOf("/");
+	if(i < 0) {
+		return ".";
+	} else {
+		return HxOverrides.substr(path,0,i);
+	}
+};
+ModelImporter.isFbx = function(name) {
+	return ModelImporter.ext(name) == "fbx";
+};
+ModelImporter.isImage = function(name) {
+	return ModelImporter.IMAGE_EXTS.indexOf(ModelImporter.ext(name)) >= 0;
+};
+ModelImporter.loadFbx = function(file) {
+	var fbx = hxd_fmt_fbx_Parser.parse(file.bytes);
+	var embedded = ModelImporter.findEmbedded(fbx);
+	var conv = new hxd_fmt_fbx_HMDOut(file.name);
+	conv.load(fbx);
+	var data = conv.toHMD(null,true);
+	if(data.models.length == 0) {
+		throw haxe_Exception.thrown("no models in " + file.name);
+	}
+	var out = new haxe_io_BytesOutput();
+	new hxd_fmt_hmd_Writer(out).write(data);
+	var res = hxd_res_Any.fromBytes(ModelImporter.stem(file.name) + ".hmd",out.getBytes());
+	return { lib : res.toModel().toHmd(), embedded : embedded};
+};
+ModelImporter.findEmbedded = function(fbx) {
+	var out = [];
+	var _g = 0;
+	var _g1 = hxd_fmt_fbx_FbxTools.getAll(fbx,"Objects.Video");
+	while(_g < _g1.length) {
+		var v = _g1[_g];
+		++_g;
+		var content = hxd_fmt_fbx_FbxTools.get(v,"Content",true);
+		if(content == null || content.props.length == 0) {
+			continue;
+		}
+		var bytes;
+		var _g2 = content.props[0];
+		switch(_g2._hx_index) {
+		case 2:
+			var s = _g2.v;
+			if(s.length > 0) {
+				try {
+					bytes = haxe_crypto_Base64.decode(s);
+				} catch( _g3 ) {
+					bytes = null;
+				}
+			} else {
+				bytes = null;
+			}
+			break;
+		case 6:
+			var b = _g2.v;
+			bytes = b;
+			break;
+		default:
+			bytes = null;
+		}
+		if(bytes == null || bytes.length == 0) {
+			continue;
+		}
+		var name = null;
+		var _g4 = 0;
+		var _g5 = ["RelativeFilename","Filename"];
+		while(_g4 < _g5.length) {
+			var key = _g5[_g4];
+			++_g4;
+			var n = hxd_fmt_fbx_FbxTools.get(v,key,true);
+			if(n != null && n.props.length > 0) {
+				var s1 = hxd_fmt_fbx_FbxTools.toString(n.props[0]);
+				if(s1 != "") {
+					name = ModelImporter.baseName(s1);
+					break;
+				}
+			}
+		}
+		if(name == null || ModelImporter.IMAGE_EXTS.indexOf(ModelImporter.ext(name)) < 0) {
+			continue;
+		}
+		out.push({ name : name, bytes : bytes});
+	}
+	return out;
+};
+var TextureSet = function(dir) {
+	this.created = [];
+	this.cache = new haxe_ds_StringMap();
+	this.files = [];
+	this.byStem = new haxe_ds_StringMap();
+	this.byName = new haxe_ds_StringMap();
+	this.dir = dir;
+};
+$hxClasses["TextureSet"] = TextureSet;
+TextureSet.__name__ = "TextureSet";
+TextureSet.makeTexture = function(f) {
+	var pix = hxd_res_Any.fromBytes(f.name,f.bytes).toImage().getPixels();
+	var t = Main.mipTexture(pix);
+	t.setName(f.name);
+	return t;
+};
+TextureSet.prototype = {
+	add: function(f) {
+		if(ModelImporter.IMAGE_EXTS.indexOf(ModelImporter.ext(f.name)) < 0) {
+			return;
+		}
+		this.files.push(f);
+		var n = ModelImporter.baseName(f.name).toLowerCase();
+		if(!Object.prototype.hasOwnProperty.call(this.byName.h,n)) {
+			this.byName.h[n] = f;
+		}
+		var s = ModelImporter.stem(n);
+		if(!Object.prototype.hasOwnProperty.call(this.byStem.h,s)) {
+			this.byStem.h[s] = f;
+		}
+	}
+	,get_count: function() {
+		return this.files.length;
+	}
+	,find: function(path) {
+		var n = ModelImporter.baseName(path).toLowerCase();
+		var f = this.byName.h[n];
+		if(f == null) {
+			var this1 = this.byStem;
+			var key = ModelImporter.stem(n);
+			f = this1.h[key];
+		}
+		return f;
+	}
+	,get: function(path) {
+		if(path == null) {
+			return null;
+		}
+		var f = this.find(path);
+		if(f == null) {
+			return null;
+		} else {
+			return this.load(f);
+		}
+	}
+	,single: function() {
+		if(this.files.length == 1) {
+			return this.load(this.files[0]);
+		} else {
+			return null;
+		}
+	}
+	,load: function(f) {
+		var key = f.name.toLowerCase();
+		var t = this.cache.h[key];
+		if(t == null) {
+			t = TextureSet.makeTexture(f);
+			this.cache.h[key] = t;
+			this.created.push(t);
+		}
+		return t;
+	}
+	,__class__: TextureSet
+};
 var Reflect = function() { };
 $hxClasses["Reflect"] = Reflect;
 Reflect.__name__ = "Reflect";
@@ -6158,6 +6539,317 @@ Reflect.deleteField = function(o,field) {
 	}
 	delete(o[field]);
 	return true;
+};
+var SceneObject = function(name,parent) {
+	this.size = 10.;
+	this.rotation = 0.;
+	this.z = 0.;
+	this.y = 0.;
+	this.x = 0.;
+	this.textures = [];
+	this.mats = [];
+	this.name = name;
+	this.root = new h3d_scene_Object(parent);
+};
+$hxClasses["SceneObject"] = SceneObject;
+SceneObject.__name__ = "SceneObject";
+SceneObject.prototype = {
+	setModel: function(model) {
+		var b = model.getBounds();
+		var ext = Math.max(b.xMax - b.xMin,b.yMax - b.yMin);
+		if(!(ext > 1e-6)) {
+			ext = Math.max(b.zMax - b.zMin,1e-6);
+		}
+		if(!isFinite(ext)) {
+			ext = 1;
+		}
+		var norm = 1 / ext;
+		var x = (b.xMin + b.xMax) * 0.5;
+		var y = (b.yMin + b.yMax) * 0.5;
+		var z = (b.zMin + b.zMax) * 0.5;
+		if(z == null) {
+			z = 0.;
+		}
+		if(y == null) {
+			y = 0.;
+		}
+		if(x == null) {
+			x = 0.;
+		}
+		var x1 = x;
+		var y1 = y;
+		var z1 = z;
+		if(z1 == null) {
+			z1 = 0.;
+		}
+		if(y1 == null) {
+			y1 = 0.;
+		}
+		if(x1 == null) {
+			x1 = 0.;
+		}
+		var c_x = x1;
+		var c_y = y1;
+		var c_z = z1;
+		this.root.addChild(model);
+		var x = -c_x * norm;
+		var y = -c_y * norm;
+		var z = -b.zMin * norm;
+		if(model.x != x) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				model.flags |= f;
+			} else {
+				model.flags &= ~f;
+			}
+			var c = b;
+			if(c && (model.flags & 131072) != 0) {
+				var f = 262144;
+				model.flags |= f;
+			}
+		}
+		model.x = x;
+		if(model.y != y) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				model.flags |= f;
+			} else {
+				model.flags &= ~f;
+			}
+			var c = b;
+			if(c && (model.flags & 131072) != 0) {
+				var f = 262144;
+				model.flags |= f;
+			}
+		}
+		model.y = y;
+		if(model.z != z) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				model.flags |= f;
+			} else {
+				model.flags &= ~f;
+			}
+			var c = b;
+			if(c && (model.flags & 131072) != 0) {
+				var f = 262144;
+				model.flags |= f;
+			}
+		}
+		model.z = z;
+		var v = model.scaleX * norm;
+		if(model.scaleX != v) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				model.flags |= f;
+			} else {
+				model.flags &= ~f;
+			}
+			var c = b;
+			if(c && (model.flags & 131072) != 0) {
+				var f = 262144;
+				model.flags |= f;
+			}
+		}
+		model.scaleX = v;
+		var v = model.scaleY * norm;
+		if(model.scaleY != v) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				model.flags |= f;
+			} else {
+				model.flags &= ~f;
+			}
+			var c = b;
+			if(c && (model.flags & 131072) != 0) {
+				var f = 262144;
+				model.flags |= f;
+			}
+		}
+		model.scaleY = v;
+		var v = model.scaleZ * norm;
+		if(model.scaleZ != v) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				model.flags |= f;
+			} else {
+				model.flags &= ~f;
+			}
+			var c = b;
+			if(c && (model.flags & 131072) != 0) {
+				var f = 262144;
+				model.flags |= f;
+			}
+		}
+		model.scaleZ = v;
+		var f = 1;
+		var b = true;
+		if(b) {
+			model.flags |= f;
+		} else {
+			model.flags &= ~f;
+		}
+		var c = b;
+		if(c && (model.flags & 131072) != 0) {
+			var f = 262144;
+			model.flags |= f;
+		}
+		this.apply();
+	}
+	,apply: function() {
+		var _this = this.root;
+		var v = this.size;
+		if(_this.scaleX != v) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				_this.flags |= f;
+			} else {
+				_this.flags &= ~f;
+			}
+			var c = b;
+			if(c && (_this.flags & 131072) != 0) {
+				var f = 262144;
+				_this.flags |= f;
+			}
+		}
+		_this.scaleX = v;
+		if(_this.scaleY != v) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				_this.flags |= f;
+			} else {
+				_this.flags &= ~f;
+			}
+			var c = b;
+			if(c && (_this.flags & 131072) != 0) {
+				var f = 262144;
+				_this.flags |= f;
+			}
+		}
+		_this.scaleY = v;
+		if(_this.scaleZ != v) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				_this.flags |= f;
+			} else {
+				_this.flags &= ~f;
+			}
+			var c = b;
+			if(c && (_this.flags & 131072) != 0) {
+				var f = 262144;
+				_this.flags |= f;
+			}
+		}
+		_this.scaleZ = v;
+		var f = 1;
+		var b = true;
+		if(b) {
+			_this.flags |= f;
+		} else {
+			_this.flags &= ~f;
+		}
+		var c = b;
+		if(c && (_this.flags & 131072) != 0) {
+			var f = 262144;
+			_this.flags |= f;
+		}
+		this.root.setRotation(0,0,this.rotation * Math.PI / 180);
+		var _this = this.root;
+		var x = this.x;
+		var y = this.y;
+		var z = this.z;
+		if(_this.x != x) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				_this.flags |= f;
+			} else {
+				_this.flags &= ~f;
+			}
+			var c = b;
+			if(c && (_this.flags & 131072) != 0) {
+				var f = 262144;
+				_this.flags |= f;
+			}
+		}
+		_this.x = x;
+		if(_this.y != y) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				_this.flags |= f;
+			} else {
+				_this.flags &= ~f;
+			}
+			var c = b;
+			if(c && (_this.flags & 131072) != 0) {
+				var f = 262144;
+				_this.flags |= f;
+			}
+		}
+		_this.y = y;
+		if(_this.z != z) {
+			var f = 1;
+			var b = true;
+			if(b) {
+				_this.flags |= f;
+			} else {
+				_this.flags &= ~f;
+			}
+			var c = b;
+			if(c && (_this.flags & 131072) != 0) {
+				var f = 262144;
+				_this.flags |= f;
+			}
+		}
+		_this.z = z;
+	}
+	,get_visible: function() {
+		return (this.root.flags & 2) != 0;
+	}
+	,set_visible: function(v) {
+		var _this = this.root;
+		var f = 2;
+		if(v) {
+			_this.flags |= f;
+		} else {
+			_this.flags &= ~f;
+		}
+		return v;
+	}
+	,dispose: function() {
+		var _this = this.root;
+		if(_this != null && _this.parent != null) {
+			_this.parent.removeChild(_this);
+		}
+		var _g = 0;
+		var _g1 = this.root.getMeshes();
+		while(_g < _g1.length) {
+			var m = _g1[_g];
+			++_g;
+			if(m.primitive != null) {
+				m.primitive.dispose();
+			}
+		}
+		var _g = 0;
+		var _g1 = this.textures;
+		while(_g < _g1.length) {
+			var t = _g1[_g];
+			++_g;
+			t.dispose();
+		}
+		this.textures = [];
+	}
+	,__class__: SceneObject
 };
 var Std = function() { };
 $hxClasses["Std"] = Std;
@@ -115545,6 +116237,434 @@ hxd_fmt_hmd_Reader.prototype = {
 	}
 	,__class__: hxd_fmt_hmd_Reader
 };
+var hxd_fmt_hmd_Writer = function(out) {
+	this.out = out;
+};
+$hxClasses["hxd.fmt.hmd.Writer"] = hxd_fmt_hmd_Writer;
+hxd_fmt_hmd_Writer.__name__ = "hxd.fmt.hmd.Writer";
+hxd_fmt_hmd_Writer.prototype = {
+	writeProperty: function(p) {
+		this.out.writeByte(p._hx_index);
+		switch(p._hx_index) {
+		case 0:
+			var v = p.v;
+			this.out.writeFloat(v);
+			break;
+		case 1:
+			break;
+		case 2:
+			break;
+		case 3:
+			break;
+		case 4:
+			break;
+		case 5:
+			break;
+		case 6:
+			break;
+		case 7:
+			break;
+		}
+	}
+	,writeProps: function(props) {
+		if(props == null) {
+			if(this.version == 1) {
+				return;
+			}
+			this.out.writeByte(0);
+			return;
+		}
+		if(this.version == 1) {
+			throw haxe_Exception.thrown("Properties not supported in HMDv1");
+		}
+		this.out.writeByte(props.length);
+		var _g = 0;
+		while(_g < props.length) {
+			var p = props[_g];
+			++_g;
+			this.writeProperty(p);
+		}
+	}
+	,writeName: function(name) {
+		if(name == "") {
+			throw haxe_Exception.thrown("?");
+		}
+		if(name == null) {
+			this.out.writeByte(255);
+			return;
+		}
+		this.out.writeByte(haxe_io_Bytes.ofString(name).length);
+		this.out.writeString(name);
+	}
+	,writeFloat: function(f) {
+		this.out.writeFloat(f == 0 ? 0 : f);
+	}
+	,writeVector: function(p) {
+		var f = p.x;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.y;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.z;
+		this.out.writeFloat(f == 0 ? 0 : f);
+	}
+	,writePosition: function(p,hasScale) {
+		if(hasScale == null) {
+			hasScale = true;
+		}
+		var f = p.x;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.y;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.z;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.qx;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.qy;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = p.qz;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		if(hasScale) {
+			var f = p.sx;
+			this.out.writeFloat(f == 0 ? 0 : f);
+			var f = p.sy;
+			this.out.writeFloat(f == 0 ? 0 : f);
+			var f = p.sz;
+			this.out.writeFloat(f == 0 ? 0 : f);
+		}
+	}
+	,writeBounds: function(b) {
+		var f = b.xMin;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = b.yMin;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = b.zMin;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = b.xMax;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = b.yMax;
+		this.out.writeFloat(f == 0 ? 0 : f);
+		var f = b.zMax;
+		this.out.writeFloat(f == 0 ? 0 : f);
+	}
+	,writeSkin: function(s) {
+		this.writeName(s.name == null ? "" : s.name);
+		this.writeProps(s.props);
+		this.out.writeUInt16(s.joints.length);
+		var _g = 0;
+		var _g1 = s.joints;
+		while(_g < _g1.length) {
+			var j = _g1[_g];
+			++_g;
+			this.writeProps(j.props);
+			this.writeName(j.name);
+			var rot = j.position.sx != 1 || j.position.sy != 1 || j.position.sz != 1 || j.transpos != null && (j.transpos.sx != 1 || j.transpos.sy != 1 || j.transpos.sz != 1);
+			this.out.writeUInt16(j.parent + 1 | (rot ? 32768 : 0));
+			this.writePosition(j.position,rot);
+			this.out.writeUInt16(j.bind + 1);
+			if(j.bind >= 0) {
+				this.writePosition(j.transpos,rot);
+			}
+		}
+		this.out.writeByte(s.split == null ? 0 : s.split.length);
+		if(s.split != null) {
+			var _g = 0;
+			var _g1 = s.split;
+			while(_g < _g1.length) {
+				var ss = _g1[_g];
+				++_g;
+				this.out.writeByte(ss.materialIndex);
+				this.out.writeByte(ss.joints.length);
+				var _g2 = 0;
+				var _g3 = ss.joints;
+				while(_g2 < _g3.length) {
+					var i = _g3[_g2];
+					++_g2;
+					this.out.writeUInt16(i);
+				}
+			}
+		}
+	}
+	,write: function(d) {
+		var _gthis = this;
+		var old = this.out;
+		var header = new haxe_io_BytesOutput();
+		this.out = header;
+		this.version = d.version;
+		if(this.version > 6) {
+			throw haxe_Exception.thrown("Can't write HMD v" + this.version);
+		}
+		this.writeProps(d.props);
+		var writeFormat = function(format) {
+			_gthis.out.writeByte(format.stride);
+			_gthis.out.writeByte(format.inputs.length);
+			var _g_current = 0;
+			var _g_array = format.inputs;
+			while(_g_current < _g_array.length) {
+				var f = _g_array[_g_current++];
+				_gthis.writeName(f.name);
+				_gthis.out.writeByte(f.type | f.precision << 4);
+			}
+		};
+		this.out.writeInt32(d.geometries.length);
+		var _g = 0;
+		var _g1 = d.geometries;
+		while(_g < _g1.length) {
+			var g = _g1[_g];
+			++_g;
+			this.writeProps(g.props);
+			this.out.writeInt32(g.vertexCount);
+			writeFormat(g.vertexFormat);
+			this.out.writeInt32(g.vertexPosition);
+			if(g.indexCounts.length >= 255) {
+				this.out.writeByte(255);
+				this.out.writeInt32(g.indexCounts.length);
+			} else {
+				this.out.writeByte(g.indexCounts.length);
+			}
+			var _g2 = 0;
+			var _g3 = g.indexCounts;
+			while(_g2 < _g3.length) {
+				var i = _g3[_g2];
+				++_g2;
+				this.out.writeInt32(i);
+			}
+			this.out.writeInt32(g.indexPosition);
+			this.writeBounds(g.bounds);
+		}
+		this.out.writeInt32(d.materials.length);
+		var _g = 0;
+		var _g1 = d.materials;
+		while(_g < _g1.length) {
+			var m = _g1[_g];
+			++_g;
+			this.writeProps(m.props);
+			this.writeName(m.name);
+			this.writeName(m.diffuseTexture);
+			this.out.writeByte(m.blendMode._hx_index);
+			this.out.writeByte(1);
+			this.out.writeFloat(1);
+			if(m.props != null && m.props.indexOf(hxd_fmt_hmd_Property.HasExtraTextures) >= 0) {
+				this.writeName(m.specularTexture);
+				this.writeName(m.normalMap);
+			}
+		}
+		this.out.writeInt32(d.models.length);
+		var _g = 0;
+		var _g1 = d.models;
+		while(_g < _g1.length) {
+			var m = _g1[_g];
+			++_g;
+			this.writeProps(m.props);
+			this.writeName(m.name);
+			this.out.writeInt32(m.parent + 1);
+			this.writeName(m.follow);
+			this.writePosition(m.position);
+			this.out.writeInt32(m.geometry + 1);
+			if(m.geometry < 0) {
+				continue;
+			}
+			if(m.materials.length >= 255) {
+				this.out.writeByte(255);
+				this.out.writeInt32(m.materials.length);
+			} else {
+				this.out.writeByte(m.materials.length);
+			}
+			var _g2 = 0;
+			var _g3 = m.materials;
+			while(_g2 < _g3.length) {
+				var m1 = _g3[_g2];
+				++_g2;
+				this.out.writeInt32(m1);
+			}
+			if(m.skin == null) {
+				this.writeName(null);
+			} else {
+				this.writeSkin(m.skin);
+			}
+			if(m.lods != null) {
+				this.out.writeInt32(m.lods.length);
+				var _g4 = 0;
+				var _g5 = m.lods;
+				while(_g4 < _g5.length) {
+					var lod = _g5[_g4];
+					++_g4;
+					this.out.writeInt32(lod);
+				}
+			}
+			if(m.collider != null && m.collider >= 0) {
+				this.out.writeInt32(m.collider);
+			}
+			if(m.colliders != null && m.colliders.length > 0) {
+				this.out.writeInt32(m.colliders.length);
+				var _g6 = 0;
+				var _g7 = m.colliders;
+				while(_g6 < _g7.length) {
+					var c = _g7[_g6];
+					++_g6;
+					this.out.writeInt32(c);
+				}
+			}
+		}
+		this.out.writeInt32(d.animations.length);
+		var _g = 0;
+		var _g1 = d.animations;
+		while(_g < _g1.length) {
+			var a = _g1[_g];
+			++_g;
+			this.writeProps(a.props);
+			this.writeName(a.name);
+			this.out.writeInt32(a.frames);
+			var f = a.sampling;
+			this.out.writeFloat(f == 0 ? 0 : f);
+			var f1 = a.speed;
+			this.out.writeFloat(f1 == 0 ? 0 : f1);
+			this.out.writeByte((a.loop ? 1 : 0) | (a.events != null ? 2 : 0));
+			this.out.writeInt32(a.dataPosition);
+			this.out.writeInt32(a.objects.length);
+			var _g2 = 0;
+			var _g3 = a.objects;
+			while(_g2 < _g3.length) {
+				var o = _g3[_g2];
+				++_g2;
+				this.writeName(o.name);
+				this.out.writeByte(o.flags);
+				if((o.flags & 1 << hxd_fmt_hmd_AnimationFlag.HasProps._hx_index) != 0) {
+					this.out.writeByte(o.props.length);
+					var _g4 = 0;
+					var _g5 = o.props;
+					while(_g4 < _g5.length) {
+						var n = _g5[_g4];
+						++_g4;
+						this.writeName(n);
+					}
+				}
+			}
+			if(a.events != null) {
+				this.out.writeInt32(a.events.length);
+				var _g6 = 0;
+				var _g7 = a.events;
+				while(_g6 < _g7.length) {
+					var e = _g7[_g6];
+					++_g6;
+					this.out.writeInt32(e.frame);
+					this.writeName(e.data);
+				}
+			}
+		}
+		this.out.writeInt32(d.shapes.length);
+		var _g = 0;
+		var _g1 = d.shapes;
+		while(_g < _g1.length) {
+			var s = _g1[_g];
+			++_g;
+			this.writeName(s.name);
+			this.out.writeInt32(s.geom + 1);
+			this.out.writeInt32(s.vertexCount);
+			writeFormat(s.vertexFormat);
+			this.out.writeInt32(s.vertexPosition);
+			this.out.writeInt32(s.indexCount);
+			this.out.writeInt32(s.remapPosition);
+		}
+		if(d.colliders != null) {
+			var writeCollider = null;
+			writeCollider = function(c,withType) {
+				var type = c.type;
+				if(withType) {
+					_gthis.out.writeByte(type);
+				}
+				switch(type) {
+				case 0:
+					var c1 = ((c) instanceof hxd_fmt_hmd_ConvexHullsCollider) ? c : null;
+					_gthis.out.writeInt32(c1.vertexCounts.length);
+					var _g = 0;
+					var _g1 = c1.vertexCounts;
+					while(_g < _g1.length) {
+						var v = _g1[_g];
+						++_g;
+						_gthis.out.writeInt32(v);
+					}
+					_gthis.out.writeInt32(c1.vertexPosition);
+					if(c1.indexCounts.length != c1.vertexCounts.length) {
+						throw haxe_Exception.thrown("assert");
+					}
+					var _g = 0;
+					var _g1 = c1.indexCounts;
+					while(_g < _g1.length) {
+						var i = _g1[_g];
+						++_g;
+						_gthis.out.writeInt32(i);
+					}
+					_gthis.out.writeInt32(c1.indexPosition);
+					break;
+				case 1:
+					var c1 = ((c) instanceof hxd_fmt_hmd_MeshCollider) ? c : null;
+					_gthis.out.writeInt32(c1.vertexCount);
+					_gthis.out.writeInt32(c1.vertexPosition);
+					_gthis.out.writeInt32(c1.indexCount);
+					_gthis.out.writeInt32(c1.indexPosition);
+					break;
+				case 2:
+					var c1 = ((c) instanceof hxd_fmt_hmd_GroupCollider) ? c : null;
+					_gthis.out.writeInt32(c1.colliders.length);
+					var _g = 0;
+					var _g1 = c1.colliders;
+					while(_g < _g1.length) {
+						var sub = _g1[_g];
+						++_g;
+						writeCollider(sub,withType);
+					}
+					break;
+				case 3:
+					var c1 = ((c) instanceof hxd_fmt_hmd_SphereCollider) ? c : null;
+					_gthis.writeVector(c1.position);
+					var f = c1.radius;
+					_gthis.out.writeFloat(f == 0 ? 0 : f);
+					break;
+				case 4:
+					var c1 = ((c) instanceof hxd_fmt_hmd_BoxCollider) ? c : null;
+					_gthis.writeVector(c1.position);
+					_gthis.writeVector(c1.halfExtent);
+					_gthis.writeVector(c1.rotation);
+					break;
+				case 5:
+					var c1 = ((c) instanceof hxd_fmt_hmd_CapsuleCollider) ? c : null;
+					_gthis.writeVector(c1.position);
+					_gthis.writeVector(c1.halfExtent);
+					var f = c1.radius;
+					_gthis.out.writeFloat(f == 0 ? 0 : f);
+					break;
+				case 6:
+					var c1 = ((c) instanceof hxd_fmt_hmd_CylinderCollider) ? c : null;
+					_gthis.writeVector(c1.position);
+					_gthis.writeVector(c1.halfExtent);
+					var f = c1.radius;
+					_gthis.out.writeFloat(f == 0 ? 0 : f);
+					break;
+				case 255:
+					break;
+				}
+			};
+			this.out.writeInt32(d.colliders.length);
+			var hasCustom = d.props != null && d.props.indexOf(hxd_fmt_hmd_Property.HasCustomCollider) >= 0;
+			var _g = 0;
+			var _g1 = d.colliders;
+			while(_g < _g1.length) {
+				var c = _g1[_g];
+				++_g;
+				writeCollider(c,hasCustom);
+			}
+		}
+		var bytes = header.getBytes();
+		this.out = old;
+		this.out.writeString("HMD");
+		this.out.writeByte(d.version);
+		this.out.writeInt32(bytes.length + 12);
+		this.out.write(bytes);
+		this.out.writeInt32(d.data.length);
+		this.out.write(d.data);
+	}
+	,__class__: hxd_fmt_hmd_Writer
+};
 var hxd_fs_FileEntry = function() { };
 $hxClasses["hxd.fs.FileEntry"] = hxd_fs_FileEntry;
 hxd_fs_FileEntry.__name__ = "hxd.fs.FileEntry";
@@ -153214,6 +154334,7 @@ CookieSunShader.SRC = "HXSMD0Nvb2tpZVN1blNoYWRlci4BEXBickxpZ2h0RGlyZWN0aW9uBQsEA
 CookieSunShader._MODULE = "CookieSunShader";
 Main.COOKIE_FILES = ["tex1.png","tex2.png","tex3.png"];
 Main.SCENE_SIZE = 60.;
+ModelImporter.IMAGE_EXTS = ["png","jpg","jpeg","tga"];
 Xml.Element = 0;
 Xml.PCData = 1;
 Xml.CData = 2;
